@@ -63,9 +63,33 @@ if (-not (Test-Path $ffmpegPath)) {
 # 3) mpv.exe
 $mpvPath = Join-Path $ToolsDir "mpv.exe"
 if (-not (Test-Path $mpvPath)) {
-    Write-Host "`n[3/3] mpv.exe no encontrado en $ToolsDir" -ForegroundColor Yellow
-    Write-Host "  Descarga mpv Windows x64 desde https://github.com/shinchiro/mpv-winbuild-cmake/releases"
-    Write-Host "  y coloca mpv.exe en: $ToolsDir (o junto a UltraStageSongCreator.exe)."
+    Write-Host "`n[3/3] Descargando mpv Windows x64 (shinchiro/mpv-winbuild-cmake)..." -ForegroundColor Yellow
+    $tmp7z = Join-Path $env:TEMP "ussc_mpv.7z"
+    $tmpMpv = Join-Path $env:TEMP "ussc_mpv_ext"
+    if (Test-Path $tmpMpv) { Remove-Item $tmpMpv -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $tmpMpv | Out-Null
+    try {
+        $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest" -Headers @{"User-Agent"="UltraStageSongCreator"}
+        $asset = $rel.assets | Where-Object { $_.name -match "^mpv-x86_64-[0-9].*\.7z$" -and $_.name -notmatch "v3|dev|debug" } | Select-Object -First 1
+        if (-not $asset) { $asset = $rel.assets | Where-Object { $_.name -match "mpv-x86_64.*\.7z$" } | Select-Object -First 1 }
+        if ($asset) {
+            Write-Host ("  Bajando {0} (~{1:N1} MB)..." -f $asset.name, ($asset.size / 1MB))
+            Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $tmp7z -UseBasicParsing
+            & tar -xf $tmp7z -C $tmpMpv
+            $foundMpv = Get-ChildItem -Path $tmpMpv -Filter "mpv.exe" -Recurse | Select-Object -First 1
+            if ($foundMpv) {
+                Copy-Item $foundMpv.FullName $mpvPath -Force
+                Write-Host "  OK -> $mpvPath" -ForegroundColor Green
+            } else {
+                Write-Warning "No se pudo extraer mpv.exe con tar. Descargalo manualmente desde https://github.com/shinchiro/mpv-winbuild-cmake/releases y copialo en $ToolsDir"
+            }
+        }
+    } catch {
+        Write-Warning "No se pudo descargar mpv automaticamente. Descargalo desde https://github.com/shinchiro/mpv-winbuild-cmake/releases y coloca mpv.exe en $ToolsDir"
+    } finally {
+        if (Test-Path $tmp7z) { Remove-Item $tmp7z -Force -ErrorAction SilentlyContinue }
+        if (Test-Path $tmpMpv) { Remove-Item $tmpMpv -Recurse -Force -ErrorAction SilentlyContinue }
+    }
 } else {
     Write-Host "[3/3] mpv.exe ya existe en $mpvPath" -ForegroundColor Green
 }

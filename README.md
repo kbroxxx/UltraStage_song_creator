@@ -119,10 +119,40 @@ UltraStage Song Creator combina una interfaz ligera nativa en **C# / Windows For
 
 ---
 
+## Descargas necesarias (links oficiales)
+
+> **Opción rápida (1 clic dentro de la app):** Al abrir `UltraStageSongCreator.exe`, pulsa el botón **`⬇ Herramientas`** en la esquina superior derecha para descargar `mpv.exe`, `ffmpeg.exe` y `yt-dlp.exe` automáticamente en `tools\`, o ejecuta `.\scripts\setup-tools.ps1`.
+
+Si prefieres descargarlos manualmente, aquí tienes todos los enlaces oficiales:
+
+| Qué descargar | Para qué sirve | Obligatorio | Link directo oficial |
+| :--- | :--- | :---: | :--- |
+| **`UltraStageSongCreator.exe`** | Aplicación principal + Editor Timeline | Sí | [Descargar v1.0.0 (GitHub Releases)](https://github.com/kbroxxx/UltraStage_song_creator/releases/latest) |
+| **`mpv.exe`** *(Windows x64)* | Reproducción de vídeo y pistas Voice-Off en el Editor Timeline | Sí *(para audio/vídeo)* | [shinchiro/mpv-winbuild-cmake (Releases)](https://github.com/shinchiro/mpv-winbuild-cmake/releases) · [mpv.io](https://mpv.io/installation/) |
+| **`ffmpeg.exe`** *(Windows x64)* | Forma de onda, exportación MP3/WAV y carátulas JPG | Sí *(para onda/carátula)* | [Descargar FFmpeg Essentials ZIP (gyan.dev)](https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip) · [Builds](https://www.gyan.dev/ffmpeg/builds/) |
+| **`yt-dlp.exe`** *(Windows x64)* | Botones `1. Detectar` y `2. Descargar` desde YouTube | Opcional *(para YouTube)* | [Descarga directa `yt-dlp.exe`](https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe) · [Releases](https://github.com/yt-dlp/yt-dlp/releases/latest) |
+| **Python 3.12** *(Windows x64)* | Ejecutar el **Pipeline Completo IA** (`Demucs` + `WhisperX` + `librosa`) | Opcional *(solo creación IA)* | [python.org/downloads/windows](https://www.python.org/downloads/windows/) |
+| **PyTorch CUDA** *(si tienes GPU NVIDIA)* | Acelerar Demucs y WhisperX en GPU NVIDIA | Opcional *(acelera IA)* | [pytorch.org/get-started/locally](https://pytorch.org/get-started/locally/) |
+| **UltraStage** *(Reproductor)* | Cantar las canciones que crees con Voice-Off | Recomendado | [kbroxxx/UltraStage (Releases)](https://github.com/kbroxxx/UltraStage/releases) |
+
+Coloca **`mpv.exe`**, **`ffmpeg.exe`** y **`yt-dlp.exe`** dentro de una subcarpeta `tools\` junto a `UltraStageSongCreator.exe` (o directamente al lado del `.exe`):
+
+```text
+UltraStageSongCreator/
+├── UltraStageSongCreator.exe
+├── tools/
+│   ├── mpv.exe
+│   ├── ffmpeg.exe
+│   └── yt-dlp.exe
+└── songs/
+```
+
+---
+
 ## Cómo usarlo (en 3 pasos)
 
-1. Descarga **`UltraStageSongCreator.exe`** desde **[Releases](../../releases)** (o compílalo con `.\scripts\build.ps1`).
-2. Coloca **`ffmpeg.exe`**, **`mpv.exe`** y (opcionalmente) **`yt-dlp.exe`** junto al ejecutable o en una subcarpeta `tools\` (puedes ayudarte con `.\scripts\setup-tools.ps1`).
+1. Descarga **`UltraStageSongCreator.exe`** desde **[Releases](https://github.com/kbroxxx/UltraStage_song_creator/releases/latest)** (o compílalo con `.\scripts\build.ps1`).
+2. Pulsa **`⬇ Herramientas`** dentro de la app (o ejecuta `.\scripts\setup-tools.ps1`) para instalar `mpv.exe`, `ffmpeg.exe` y `yt-dlp.exe` en `tools\`.
    - Si también quieres usar el **Pipeline Completo IA**, configura el entorno Python una vez con `.\scripts\setup-tools.ps1 -InstallPythonEnv` (añade `-Cuda` si tienes GPU NVIDIA).
 3. Elige tu flujo:
    - **Crear una canción nueva:** pega un enlace de YouTube o elige un audio/vídeo local, pega la letra limpia, pulsa **`▶ PIPELINE COMPLETO IA`** y afina el resultado en el **Editor Timeline**.

@@ -117,6 +117,7 @@ public class TimelineEditorForm : Form
     private bool _hasDualStems = false;
     private bool _usingSingleAudioInInst = false;
     public Action<string> OnSongChanged;
+    public Action OnOpenToolsRequested;
     private int _syncTickCounter = 0;
 
     // Undo stack
@@ -351,6 +352,19 @@ public class TimelineEditorForm : Form
             TextAlign = ContentAlignment.MiddleLeft,
             Text = "  Arrastrar = mover | Borde = duracion | ↑/↓ = pitch (±1 / Shift ±12) | Ctrl+D = dividir | Ctrl+J = unir | Ctrl+B = cortar frase | Ctrl+Z = deshacer | Espacio = play/pausa",
             Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
+        };
+        statusBar.Click += delegate
+        {
+            if (statusBar.Text.IndexOf("no encontrado", StringComparison.OrdinalIgnoreCase) >= 0
+                || statusBar.Text.IndexOf("Falta ", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                if (OnOpenToolsRequested != null) OnOpenToolsRequested();
+                else
+                {
+                    try { Process.Start(new ProcessStartInfo("https://github.com/kbroxxx/UltraStage_song_creator#descargas-necesarias-links-oficiales") { UseShellExecute = true }); }
+                    catch { }
+                }
+            }
         };
         mainPanel.Controls.Add(statusBar);
 
@@ -1581,7 +1595,11 @@ public class TimelineEditorForm : Form
             if (File.Exists(cand)) { ffmpeg = cand; break; }
         if (ffmpeg.Length == 0)
         {
-            if (!IsDisposed) BeginInvoke((Action)delegate { statusBar.Text = "  ⚠ ffmpeg.exe no encontrado — sin forma de onda"; });
+            if (!IsDisposed) BeginInvoke((Action)delegate
+            {
+                statusBar.Cursor = Cursors.Hand;
+                statusBar.Text = "  ⚠ Falta ffmpeg.exe (sin forma de onda) — haz clic aquí para descargar herramientas";
+            });
             return;
         }
         var raw = Path.Combine(Path.GetTempPath(), "ks_wv_" + Process.GetCurrentProcess().Id + "_" + Environment.TickCount + ".raw");
@@ -1659,12 +1677,6 @@ public class TimelineEditorForm : Form
 
     void StartDualPlayback()
     {
-        if (string.IsNullOrEmpty(mpvPath) || !File.Exists(mpvPath))
-        {
-            statusBar.Text = "  ⚠ mpv.exe no encontrado — edición de notas activa sin audio";
-            return;
-        }
-
         string voc = FindVocals();
         string inst = FindInstrumental();
         string aud = FindAudioFile();
@@ -1675,6 +1687,32 @@ public class TimelineEditorForm : Form
             statusBar.Text = "  ⚠ No se encontraron archivos de audio/video en la carpeta";
             return;
         }
+
+        // Resolver mpv.exe tambien en tools\ por si se instalo despues de abrir el editor
+        if (string.IsNullOrEmpty(mpvPath) || !File.Exists(mpvPath))
+        {
+            var baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            var parentDir = Path.GetFullPath(Path.Combine(baseDir, ".."));
+            foreach (var c in new[] {
+                Path.Combine(baseDir, "mpv.exe"),
+                Path.Combine(baseDir, "tools", "mpv.exe"),
+                Path.Combine(parentDir, "tools", "mpv.exe"),
+                Path.Combine(Environment.CurrentDirectory, "tools", "mpv.exe")
+            })
+                if (File.Exists(c)) { mpvPath = c; break; }
+        }
+
+        if (string.IsNullOrEmpty(mpvPath) || !File.Exists(mpvPath))
+        {
+            // Aunque falte mpv.exe, generar igualmente la forma de onda si existe ffmpeg.exe
+            string wvMedia = voc.Length > 0 ? voc : (inst.Length > 0 ? inst : (aud.Length > 0 ? aud : vid));
+            _currentMedia = wvMedia;
+            if (wvMedia.Length > 0) StartWaveform(wvMedia);
+            statusBar.Cursor = Cursors.Hand;
+            statusBar.Text = "  ⚠ Falta mpv.exe — haz clic aquí para abrir Herramientas y descargar mpv/ffmpeg en 1 clic";
+            return;
+        }
+        statusBar.Cursor = Cursors.Default;
 
         bool hasStems = (voc.Length > 0 || inst.Length > 0);
         // Canción UltraStar clásica sin stems pero con audio (#MP3/#AUDIO) y video (#VIDEO) distintos:

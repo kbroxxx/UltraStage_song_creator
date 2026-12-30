@@ -25,6 +25,7 @@ public class UltraStageSongCreatorForm : Form
     private readonly Label status = new Label();
     private Label lyricsHeaderLabel;
     private Button cancelButton;
+    private Button hdrToolsBtn;
     private Label activeLabel;
     private System.Windows.Forms.Timer activityTimer;
     private Process activeProcess;
@@ -149,6 +150,11 @@ public class UltraStageSongCreatorForm : Form
             Left = L, Top = 42, AutoSize = true
         };
         headerPanel.Controls.Add(hint);
+
+        hdrToolsBtn = MakeAccentButton("⬇ Herramientas", cw - 526, 17, 150, 32, Color.FromArgb(164, 96, 24), Color.FromArgb(196, 118, 34));
+        hdrToolsBtn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        hdrToolsBtn.Click += delegate { OpenToolsDialog(); };
+        headerPanel.Controls.Add(hdrToolsBtn);
 
         var hdrOpenFolderBtn = MakeAccentButton("+ Abrir canción", cw - 368, 17, 146, 32, Color.FromArgb(46, 86, 164), Color.FromArgb(62, 108, 198));
         hdrOpenFolderBtn.Anchor = AnchorStyles.Top | AnchorStyles.Right;
@@ -505,6 +511,7 @@ public class UltraStageSongCreatorForm : Form
         };
 
         LoadPortableConfig();
+        RefreshToolsBadge();
         FormClosing += delegate { SavePortableConfig(); };
     }
 
@@ -583,7 +590,7 @@ public class UltraStageSongCreatorForm : Form
         var ytdlp = LocalTool("yt-dlp.exe");
         if (!File.Exists(ytdlp))
         {
-            MessageBox.Show("No encontré yt-dlp.exe junto a la aplicación.", "Falta yt-dlp", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            PromptMissingTool("yt-dlp.exe", "actualizar o descargar vídeos desde YouTube");
             return;
         }
         activeTaskName = "Actualizar yt-dlp";
@@ -836,7 +843,7 @@ public class UltraStageSongCreatorForm : Form
         var ytdlp = LocalTool("yt-dlp.exe");
         if (!File.Exists(ytdlp))
         {
-            MessageBox.Show("No encontré yt-dlp.exe junto a esta aplicación.", "Falta yt-dlp", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            PromptMissingTool("yt-dlp.exe", "descargar audio/vídeo desde YouTube");
             return;
         }
         Directory.CreateDirectory(SongFolder());
@@ -877,6 +884,12 @@ public class UltraStageSongCreatorForm : Form
         {
             FillArtistAndTitleFromYoutubeTitle(Path.GetFileNameWithoutExtension(url));
             status.Text = "Artista y título extraídos del nombre del archivo.";
+            return;
+        }
+        if (!File.Exists(LocalTool("yt-dlp.exe")))
+        {
+            status.Text = "Falta yt-dlp.exe — pulsa 'Herramientas' arriba para descargarlo en 1 clic.";
+            PromptMissingTool("yt-dlp.exe", "detectar automáticamente artista y título desde YouTube");
             return;
         }
         status.Text = "Detectando información desde YouTube...";
@@ -1572,6 +1585,11 @@ public class UltraStageSongCreatorForm : Form
             if (!IsDisposed)
                 BeginInvoke((Action)delegate { LoadSongFromTxt(newTxt); });
         };
+        editor.OnOpenToolsRequested = delegate
+        {
+            if (!IsDisposed)
+                BeginInvoke((Action)delegate { OpenToolsDialog(); });
+        };
         editor.Show();
     }
 
@@ -1613,7 +1631,7 @@ public class UltraStageSongCreatorForm : Form
         var mpv = LocalTool("mpv.exe");
         if (!File.Exists(mpv))
         {
-            MessageBox.Show("No encontré mpv.exe junto a esta aplicación.", "Falta mpv", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            PromptMissingTool("mpv.exe", "previsualizar vídeos y reproducir audio en el Editor Timeline");
             return;
         }
         var folder = ActiveSongFolder();
@@ -1799,6 +1817,44 @@ public class UltraStageSongCreatorForm : Form
     private string SongFolder()
     {
         return Path.Combine(outputBox.Text.Trim(), UltraStarUtils.SafeName(artistBox.Text + " - " + titleBox.Text));
+    }
+
+    private void RefreshToolsBadge()
+    {
+        if (hdrToolsBtn == null) return;
+        int missing = 0;
+        if (!File.Exists(LocalTool("mpv.exe"))) missing++;
+        if (!File.Exists(LocalTool("ffmpeg.exe"))) missing++;
+        if (!File.Exists(LocalTool("yt-dlp.exe"))) missing++;
+        if (missing > 0)
+        {
+            hdrToolsBtn.Text = "⬇ Herramientas (" + missing + ")";
+            hdrToolsBtn.BackColor = Color.FromArgb(164, 96, 24);
+        }
+        else
+        {
+            hdrToolsBtn.Text = "✓ Herramientas";
+            hdrToolsBtn.BackColor = Color.FromArgb(34, 48, 66);
+        }
+    }
+
+    private void PromptMissingTool(string toolName, string purpose)
+    {
+        var res = MessageBox.Show(
+            "No se encontró " + toolName + " (necesario para " + purpose + ").\n\n"
+            + "¿Quieres abrir 'Herramientas y Descargas' para bajarlo en 1 clic o abrir su link oficial?",
+            "Falta " + toolName, MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+        if (res == DialogResult.Yes)
+            OpenToolsDialog();
+    }
+
+    private void OpenToolsDialog()
+    {
+        using (var dlg = new ToolsSetupForm(AppDomain.CurrentDomain.BaseDirectory, LocalTool, FindPipelineScript, FindPythonExecutable))
+        {
+            dlg.ShowDialog(this);
+        }
+        RefreshToolsBadge();
     }
 
     private string LocalTool(string fileName)
@@ -1991,5 +2047,435 @@ public class CoverToolForm : Form
                 preview.Image = new Bitmap(img);
         }
         catch { status.Text = "No pude cargar la vista previa de la carátula."; }
+    }
+}
+
+public class ToolsSetupForm : Form
+{
+    private readonly string baseDir;
+    private readonly string toolsDir;
+    private readonly Func<string, string> resolveTool;
+    private readonly Func<string> resolvePipeline;
+    private readonly Func<string> resolvePython;
+
+    private readonly TextBox logBox = new TextBox();
+    private readonly Label lbMpv = new Label();
+    private readonly Label lbFfmpeg = new Label();
+    private readonly Label lbYtdlp = new Label();
+    private readonly Label lbPython = new Label();
+    private readonly Button btnAll;
+    private bool busy = false;
+
+    public ToolsSetupForm(string baseDir, Func<string, string> resolveTool, Func<string> resolvePipeline, Func<string> resolvePython)
+    {
+        this.baseDir = baseDir;
+        this.toolsDir = Path.Combine(baseDir, "tools");
+        this.resolveTool = resolveTool;
+        this.resolvePipeline = resolvePipeline;
+        this.resolvePython = resolvePython;
+
+        Text = "UltraStage Song Creator — Herramientas y Descargas";
+        Width = 790;
+        Height = 580;
+        StartPosition = FormStartPosition.CenterParent;
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = false;
+        MinimizeBox = false;
+        Font = new Font("Segoe UI", 9.2f);
+        BackColor = Color.FromArgb(14, 16, 22);
+        ForeColor = Color.FromArgb(236, 242, 255);
+        try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+
+        var title = new Label
+        {
+            Text = "HERRAMIENTAS EXTERNAS Y LINKS DE DESCARGA",
+            Font = new Font("Segoe UI", 12.5f, FontStyle.Bold),
+            ForeColor = Color.FromArgb(236, 242, 255),
+            Left = 18, Top = 14, AutoSize = true
+        };
+        Controls.Add(title);
+
+        var sub = new Label
+        {
+            Text = "Descarga en 1 clic a la carpeta tools\\ (o usa los links oficiales para bajarlas manualmente):",
+            ForeColor = Color.FromArgb(150, 170, 202),
+            Font = new Font("Segoe UI", 8.8f),
+            Left = 18, Top = 40, AutoSize = true
+        };
+        Controls.Add(sub);
+
+        int y = 72;
+        AddToolRow(y, "mpv.exe", "Reproductor vídeo/audio sincronizado (Editor Timeline)", lbMpv,
+            "GitHub shinchiro/mpv-winbuild-cmake", "https://github.com/shinchiro/mpv-winbuild-cmake/releases",
+            delegate { RunDownload("mpv"); });
+        y += 58;
+
+        AddToolRow(y, "ffmpeg.exe", "Forma de onda, exportación MP3/WAV y carátulas JPG", lbFfmpeg,
+            "gyan.dev FFmpeg Essentials (ZIP)", "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip",
+            delegate { RunDownload("ffmpeg"); });
+        y += 58;
+
+        AddToolRow(y, "yt-dlp.exe", "Detección de artista/título y descarga desde YouTube", lbYtdlp,
+            "GitHub yt-dlp/yt-dlp (descarga directa)", "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe",
+            delegate { RunDownload("ytdlp"); });
+        y += 58;
+
+        AddInfoRow(y, "Python 3.12 + IA", "Opcional (Pipeline IA: Demucs + WhisperX + librosa)", lbPython,
+            "Descargar Python (Windows)", "https://www.python.org/downloads/windows/",
+            "PyTorch / CUDA", "https://pytorch.org/get-started/locally/");
+        y += 58;
+
+        AddUltraStageRow(y);
+        y += 54;
+
+        btnAll = new Button
+        {
+            Text = "⬇ Descargar todo (mpv + ffmpeg + yt-dlp)",
+            Left = 18, Top = y, Width = 310, Height = 34,
+            FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(30, 138, 76), ForeColor = Color.White,
+            Font = new Font("Segoe UI", 9.3f, FontStyle.Bold), Cursor = Cursors.Hand
+        };
+        btnAll.FlatAppearance.BorderSize = 0;
+        btnAll.Click += delegate { RunDownload("all"); };
+        Controls.Add(btnAll);
+
+        var btnFolder = new Button
+        {
+            Text = "Abrir carpeta tools\\",
+            Left = 338, Top = y, Width = 152, Height = 34,
+            FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(34, 40, 56), ForeColor = Color.FromArgb(236, 242, 255),
+            Cursor = Cursors.Hand
+        };
+        btnFolder.FlatAppearance.BorderColor = Color.FromArgb(56, 66, 92);
+        btnFolder.Click += delegate
+        {
+            Directory.CreateDirectory(toolsDir);
+            Process.Start("explorer.exe", "\"" + toolsDir + "\"");
+        };
+        Controls.Add(btnFolder);
+
+        var btnRefresh = new Button
+        {
+            Text = "↻ Comprobar",
+            Left = 498, Top = y, Width = 112, Height = 34,
+            FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(34, 40, 56), ForeColor = Color.FromArgb(236, 242, 255),
+            Cursor = Cursors.Hand
+        };
+        btnRefresh.FlatAppearance.BorderColor = Color.FromArgb(56, 66, 92);
+        btnRefresh.Click += delegate { RefreshStatuses(); };
+        Controls.Add(btnRefresh);
+
+        var btnClose = new Button
+        {
+            Text = "Cerrar",
+            Left = 668, Top = y, Width = 92, Height = 34,
+            FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(44, 48, 62), ForeColor = Color.White,
+            DialogResult = DialogResult.OK, Cursor = Cursors.Hand
+        };
+        btnClose.FlatAppearance.BorderSize = 0;
+        Controls.Add(btnClose);
+        y += 44;
+
+        logBox.Left = 18;
+        logBox.Top = y;
+        logBox.Width = 742;
+        logBox.Height = 122;
+        logBox.Multiline = true;
+        logBox.ReadOnly = true;
+        logBox.ScrollBars = ScrollBars.Vertical;
+        logBox.BorderStyle = BorderStyle.FixedSingle;
+        logBox.BackColor = Color.FromArgb(10, 12, 18);
+        logBox.ForeColor = Color.FromArgb(176, 214, 246);
+        logBox.Font = new Font("Consolas", 8.5f);
+        logBox.Text = "Carpeta de destino: " + toolsDir + "\r\nPulsa 'Descargar todo' o cualquier botón '⬇ Bajar' para instalar automáticamente.";
+        Controls.Add(logBox);
+
+        RefreshStatuses();
+    }
+
+    private void AddToolRow(int y, string name, string desc, Label statusLbl, string linkText, string url, Action onDownload)
+    {
+        var card = new Panel
+        {
+            Left = 18, Top = y, Width = 742, Height = 50,
+            BackColor = Color.FromArgb(20, 24, 34)
+        };
+        card.Paint += delegate(object s, PaintEventArgs pe)
+        {
+            using (var pen = new Pen(Color.FromArgb(44, 52, 74)))
+                pe.Graphics.DrawRectangle(pen, 0, 0, card.Width - 1, card.Height - 1);
+        };
+        Controls.Add(card);
+
+        statusLbl.Left = 10; statusLbl.Top = 14; statusLbl.Width = 86; statusLbl.Height = 22;
+        statusLbl.TextAlign = ContentAlignment.MiddleCenter;
+        statusLbl.Font = new Font("Consolas", 8.5f, FontStyle.Bold);
+        card.Controls.Add(statusLbl);
+
+        var lbName = new Label
+        {
+            Text = name, Left = 104, Top = 6, Width = 140, Height = 19,
+            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), ForeColor = Color.FromArgb(236, 242, 255)
+        };
+        card.Controls.Add(lbName);
+
+        var lbDesc = new Label
+        {
+            Text = desc, Left = 104, Top = 26, Width = 310, Height = 18,
+            Font = new Font("Segoe UI", 8.2f), ForeColor = Color.FromArgb(148, 166, 198)
+        };
+        card.Controls.Add(lbDesc);
+
+        var link = new LinkLabel
+        {
+            Text = linkText, Left = 420, Top = 16, Width = 226, Height = 20,
+            LinkColor = Color.FromArgb(56, 226, 199),
+            ActiveLinkColor = Color.FromArgb(155, 107, 255),
+            VisitedLinkColor = Color.FromArgb(56, 226, 199),
+            Font = new Font("Segoe UI", 8.4f)
+        };
+        link.LinkClicked += delegate { OpenUrl(url); };
+        card.Controls.Add(link);
+
+        var btn = new Button
+        {
+            Text = "⬇ Bajar", Left = 652, Top = 10, Width = 80, Height = 30,
+            FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(46, 86, 164), ForeColor = Color.White,
+            Font = new Font("Segoe UI", 8.6f, FontStyle.Bold), Cursor = Cursors.Hand
+        };
+        btn.FlatAppearance.BorderSize = 0;
+        btn.Click += delegate { onDownload(); };
+        card.Controls.Add(btn);
+    }
+
+    private void AddInfoRow(int y, string name, string desc, Label statusLbl, string link1Text, string url1, string link2Text, string url2)
+    {
+        var card = new Panel
+        {
+            Left = 18, Top = y, Width = 742, Height = 50,
+            BackColor = Color.FromArgb(20, 24, 34)
+        };
+        card.Paint += delegate(object s, PaintEventArgs pe)
+        {
+            using (var pen = new Pen(Color.FromArgb(44, 52, 74)))
+                pe.Graphics.DrawRectangle(pen, 0, 0, card.Width - 1, card.Height - 1);
+        };
+        Controls.Add(card);
+
+        statusLbl.Left = 10; statusLbl.Top = 14; statusLbl.Width = 86; statusLbl.Height = 22;
+        statusLbl.TextAlign = ContentAlignment.MiddleCenter;
+        statusLbl.Font = new Font("Consolas", 8.5f, FontStyle.Bold);
+        card.Controls.Add(statusLbl);
+
+        card.Controls.Add(new Label
+        {
+            Text = name, Left = 104, Top = 6, Width = 180, Height = 19,
+            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), ForeColor = Color.FromArgb(236, 242, 255)
+        });
+        card.Controls.Add(new Label
+        {
+            Text = desc, Left = 104, Top = 26, Width = 310, Height = 18,
+            Font = new Font("Segoe UI", 8.2f), ForeColor = Color.FromArgb(148, 166, 198)
+        });
+
+        var lk1 = new LinkLabel
+        {
+            Text = link1Text, Left = 420, Top = 7, Width = 210, Height = 18,
+            LinkColor = Color.FromArgb(56, 226, 199), ActiveLinkColor = Color.FromArgb(155, 107, 255),
+            VisitedLinkColor = Color.FromArgb(56, 226, 199), Font = new Font("Segoe UI", 8.3f)
+        };
+        lk1.LinkClicked += delegate { OpenUrl(url1); };
+        card.Controls.Add(lk1);
+
+        var lk2 = new LinkLabel
+        {
+            Text = link2Text, Left = 420, Top = 27, Width = 210, Height = 18,
+            LinkColor = Color.FromArgb(155, 107, 255), ActiveLinkColor = Color.FromArgb(56, 226, 199),
+            VisitedLinkColor = Color.FromArgb(155, 107, 255), Font = new Font("Segoe UI", 8.3f)
+        };
+        lk2.LinkClicked += delegate { OpenUrl(url2); };
+        card.Controls.Add(lk2);
+
+        var btnGuide = new Button
+        {
+            Text = "Guía IA", Left = 652, Top = 10, Width = 80, Height = 30,
+            FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(52, 42, 92), ForeColor = Color.White,
+            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), Cursor = Cursors.Hand
+        };
+        btnGuide.FlatAppearance.BorderSize = 0;
+        btnGuide.Click += delegate { OpenUrl("https://github.com/kbroxxx/UltraStage_song_creator#c%C3%B3mo-usarlo-en-3-pasos"); };
+        card.Controls.Add(btnGuide);
+    }
+
+    private void AddUltraStageRow(int y)
+    {
+        var card = new Panel
+        {
+            Left = 18, Top = y, Width = 742, Height = 44,
+            BackColor = Color.FromArgb(17, 22, 36)
+        };
+        card.Paint += delegate(object s, PaintEventArgs pe)
+        {
+            using (var pen = new Pen(Color.FromArgb(56, 120, 140)))
+                pe.Graphics.DrawRectangle(pen, 0, 0, card.Width - 1, card.Height - 1);
+        };
+        Controls.Add(card);
+
+        card.Controls.Add(new Label
+        {
+            Text = "Ecosistema UltraStage — Reproductor oficial de karaoke (Windows):",
+            Left = 14, Top = 12, Width = 420, Height = 20,
+            Font = new Font("Segoe UI", 9f, FontStyle.Bold), ForeColor = Color.FromArgb(200, 225, 250)
+        });
+
+        var lk = new LinkLabel
+        {
+            Text = "github.com/kbroxxx/UltraStage (Releases)",
+            Left = 438, Top = 13, Width = 290, Height = 20,
+            LinkColor = Color.FromArgb(56, 226, 199), ActiveLinkColor = Color.FromArgb(155, 107, 255),
+            VisitedLinkColor = Color.FromArgb(56, 226, 199), Font = new Font("Segoe UI", 9f, FontStyle.Bold)
+        };
+        lk.LinkClicked += delegate { OpenUrl("https://github.com/kbroxxx/UltraStage/releases"); };
+        card.Controls.Add(lk);
+    }
+
+    private static void OpenUrl(string url)
+    {
+        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+        catch { }
+    }
+
+    private void SetBadge(Label lb, bool ok, string okText, string missText)
+    {
+        lb.Text = ok ? okText : missText;
+        lb.BackColor = ok ? Color.FromArgb(24, 98, 66) : Color.FromArgb(132, 46, 46);
+        lb.ForeColor = Color.White;
+    }
+
+    private void RefreshStatuses()
+    {
+        SetBadge(lbMpv, File.Exists(resolveTool("mpv.exe")), "✓ OK", "✗ Falta");
+        SetBadge(lbFfmpeg, File.Exists(resolveTool("ffmpeg.exe")), "✓ OK", "✗ Falta");
+        SetBadge(lbYtdlp, File.Exists(resolveTool("yt-dlp.exe")), "✓ OK", "✗ Falta");
+
+        bool hasPy = resolvePipeline().Length > 0 && (File.Exists(resolvePython()) || resolvePython() == "python");
+        lbPython.Text = hasPy ? "✓ Listo" : "Opcional";
+        lbPython.BackColor = hasPy ? Color.FromArgb(24, 98, 66) : Color.FromArgb(62, 68, 92);
+        lbPython.ForeColor = Color.White;
+    }
+
+    private void AppendLine(string msg)
+    {
+        if (IsDisposed) return;
+        BeginInvoke((Action)delegate
+        {
+            logBox.AppendText("\r\n" + msg);
+            logBox.SelectionStart = logBox.TextLength;
+            logBox.ScrollToCaret();
+        });
+    }
+
+    private void RunDownload(string target)
+    {
+        if (busy)
+        {
+            MessageBox.Show(this, "Ya hay una descarga en curso. Espera a que termine.", "Descarga activa", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        busy = true;
+        btnAll.Enabled = false;
+        Directory.CreateDirectory(toolsDir);
+        string safeTools = toolsDir.Replace("'", "''");
+
+        var ps = new StringBuilder();
+        ps.AppendLine("$ErrorActionPreference = 'Stop'");
+        ps.AppendLine("$ProgressPreference = 'SilentlyContinue'");
+        ps.AppendLine("$tools = '" + safeTools + "'");
+        ps.AppendLine("New-Item -ItemType Directory -Force -Path $tools | Out-Null");
+
+        if (target == "ytdlp" || target == "all")
+        {
+            ps.AppendLine("Write-Output 'Descargando yt-dlp.exe desde GitHub...'");
+            ps.AppendLine("Invoke-WebRequest -Uri 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe' -OutFile (Join-Path $tools 'yt-dlp.exe') -UseBasicParsing");
+            ps.AppendLine("Write-Output 'OK: yt-dlp.exe instalado.'");
+        }
+        if (target == "ffmpeg" || target == "all")
+        {
+            ps.AppendLine("Write-Output 'Descargando FFmpeg Essentials (~85 MB) desde gyan.dev...'");
+            ps.AppendLine("$z = Join-Path $env:TEMP 'ussc_ff.zip'; $d = Join-Path $env:TEMP 'ussc_ff_d'");
+            ps.AppendLine("if (Test-Path $d) { Remove-Item $d -Recurse -Force }");
+            ps.AppendLine("Invoke-WebRequest -Uri 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip' -OutFile $z -UseBasicParsing");
+            ps.AppendLine("Write-Output 'Extrayendo ffmpeg.exe...'");
+            ps.AppendLine("Expand-Archive -Path $z -DestinationPath $d -Force");
+            ps.AppendLine("$f = Get-ChildItem -Path $d -Filter 'ffmpeg.exe' -Recurse | Select-Object -First 1");
+            ps.AppendLine("if ($f) { Copy-Item $f.FullName (Join-Path $tools 'ffmpeg.exe') -Force }");
+            ps.AppendLine("$fp = Get-ChildItem -Path $d -Filter 'ffprobe.exe' -Recurse | Select-Object -First 1");
+            ps.AppendLine("if ($fp) { Copy-Item $fp.FullName (Join-Path $tools 'ffprobe.exe') -Force }");
+            ps.AppendLine("Remove-Item $z,$d -Recurse -Force -ErrorAction SilentlyContinue");
+            ps.AppendLine("Write-Output 'OK: ffmpeg.exe instalado.'");
+        }
+        if (target == "mpv" || target == "all")
+        {
+            ps.AppendLine("Write-Output 'Consultando ultima release de mpv (shinchiro/mpv-winbuild-cmake)...'");
+            ps.AppendLine("$rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest' -Headers @{'User-Agent'='UltraStageSongCreator'}");
+            ps.AppendLine("$asset = $rel.assets | Where-Object { $_.name -match '^mpv-x86_64-[0-9].*\\.7z$' -and $_.name -notmatch 'v3|dev|debug' } | Select-Object -First 1");
+            ps.AppendLine("if (-not $asset) { $asset = $rel.assets | Where-Object { $_.name -match 'mpv-x86_64.*\\.7z$' } | Select-Object -First 1 }");
+            ps.AppendLine("if (-not $asset) { throw 'No se encontro paquete mpv-x86_64 en GitHub Releases.' }");
+            ps.AppendLine("Write-Output ('Descargando ' + $asset.name + ' (~35 MB)...')");
+            ps.AppendLine("$a7 = Join-Path $env:TEMP 'ussc_mpv.7z'; $md = Join-Path $env:TEMP 'ussc_mpv_d'");
+            ps.AppendLine("if (Test-Path $md) { Remove-Item $md -Recurse -Force }; New-Item -ItemType Directory -Force -Path $md | Out-Null");
+            ps.AppendLine("Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $a7 -UseBasicParsing");
+            ps.AppendLine("Write-Output 'Extrayendo mpv.exe con tar...'");
+            ps.AppendLine("& tar -xf $a7 -C $md");
+            ps.AppendLine("$me = Get-ChildItem -Path $md -Filter 'mpv.exe' -Recurse | Select-Object -First 1");
+            ps.AppendLine("if (-not $me) { throw 'No se pudo extraer mpv.exe (usa el link oficial y copialo en tools\\).' }");
+            ps.AppendLine("Copy-Item $me.FullName (Join-Path $tools 'mpv.exe') -Force");
+            ps.AppendLine("Remove-Item $a7,$md -Recurse -Force -ErrorAction SilentlyContinue");
+            ps.AppendLine("Write-Output 'OK: mpv.exe instalado.'");
+        }
+
+        string tempPs = Path.Combine(Path.GetTempPath(), "ussc_dl_" + Guid.NewGuid().ToString("N") + ".ps1");
+        File.WriteAllText(tempPs, ps.ToString(), new UTF8Encoding(false));
+        AppendLine("--- Iniciando descarga (" + target + ") ---");
+
+        System.Threading.ThreadPool.QueueUserWorkItem(delegate
+        {
+            try
+            {
+                using (var p = new Process())
+                {
+                    p.StartInfo.FileName = "powershell.exe";
+                    p.StartInfo.Arguments = "-NoProfile -ExecutionPolicy Bypass -File \"" + tempPs + "\"";
+                    p.StartInfo.UseShellExecute = false;
+                    p.StartInfo.CreateNoWindow = true;
+                    p.StartInfo.RedirectStandardOutput = true;
+                    p.StartInfo.RedirectStandardError = true;
+                    p.OutputDataReceived += delegate(object s, DataReceivedEventArgs e) { if (e.Data != null) AppendLine(e.Data); };
+                    p.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e) { if (e.Data != null) AppendLine("ERROR: " + e.Data); };
+                    p.Start();
+                    p.BeginOutputReadLine();
+                    p.BeginErrorReadLine();
+                    p.WaitForExit();
+                    AppendLine(p.ExitCode == 0 ? "✓ Descarga finalizada correctamente." : "⚠ Terminó con código " + p.ExitCode + ". También puedes usar los links oficiales de arriba.");
+                }
+            }
+            catch (Exception ex)
+            {
+                AppendLine("ERROR: " + ex.Message);
+            }
+            finally
+            {
+                try { if (File.Exists(tempPs)) File.Delete(tempPs); } catch { }
+                if (!IsDisposed)
+                {
+                    BeginInvoke((Action)delegate
+                    {
+                        busy = false;
+                        btnAll.Enabled = true;
+                        RefreshStatuses();
+                    });
+                }
+            }
+        });
     }
 }
