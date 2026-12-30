@@ -49,6 +49,7 @@ Alterna con un clic a la cuadrícula tonal (`C4`, `G4`, `C5`…) para afinar not
   - Dos vistas intercambiables: **Vista Clips / Sílabas + Frases** y **Piano Roll**.
   - Reproducción sincronizada con `mpv` (mezclador independiente de **Voz**, **Instrumental** y **Maestro**, velocidad regulable y soporte de `#VIDEOGAP`).
   - Forma de onda de audio generada con `ffmpeg`, cabezal interactivo (*scrubbing*), minimapa con manijas de zoom, imán magnético (`Snap` / `N`), cuchilla en cabezal (`Ctrl+K`), selección múltiple en bloque, edición inline de texto y deshacer multinivel (`Ctrl+Z`).
+  - **Recorte completo de canción (`[ In` / `Out ]` + `✂ Recortar`):** marca el inicio y/o final arrastrando banderas en la regla (o teclas `I` / `O`) para quitar intros u outros largos; recorta sincronizadamente audio, vídeo, stems Voice-Off y recalcula automáticamente `#GAP`, `#VIDEOGAP` y todos los tiempos del `.txt` (con copia `.txt.bak`).
 - **Arreglar canciones UltraStar que ya existen:**
   - Pulsa **`+ Abrir canción`** (`Ctrl+O`) o **arrastra la carpeta** de cualquier canción UltraStar ya existente encima de la ventana (o del editor) para cargarla entera y ajustarla al instante.
   - Detección automática de codificación **UTF-8 / Windows-1252 (ANSI)** para no romper tildes ni `ñ` en canciones clásicas.
@@ -198,6 +199,7 @@ songs/
 | Editor Timeline | `Ctrl + D` / `Ctrl + J` | Dividir nota / Unir con la siguiente |
 | Editor Timeline | `Ctrl + B` | Cortar frase en la nota seleccionada |
 | Editor Timeline | `F` | Ajustar vista a toda la canción (`0:00` a `FIN`) |
+| Editor Timeline | `I` / `O` | Marcar inicio (`[ In`) y fin (`Out ]`) de recorte de canción en el cabezal |
 | Editor Timeline | `Ctrl + Z` / `Ctrl + S` | Deshacer / Guardar TXT (con backup `.bak`) |
 
 ---

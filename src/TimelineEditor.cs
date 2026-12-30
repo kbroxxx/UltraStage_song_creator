@@ -135,9 +135,14 @@ public class TimelineEditorForm : Form
     private string _currentMedia = "";
     private static string _lastFolder = "";
     private Button _btnVoice, _btnPlay, _btnViewMode, _btnSnap, _btnFollow;
+    private Button _btnTrimIn, _btnTrimOut, _btnTrimApply, _btnTrimClear;
     private TrackBar _zoomBar;
     private Label _lbZoomPct;
     private bool _syncingZoomBar = false;
+
+    public double TrimStartSec = -1;
+    public double TrimEndSec = -1;
+    private bool _trimBusy = false;
 
     // Inspector UI
     private Panel inspectorPanel;
@@ -460,17 +465,17 @@ public class TimelineEditorForm : Form
 
         inspectorPanel.Controls.Add(new Label
         {
-            Text = "Nota:", Left = x, Top = y + 3, Width = 36, Height = 18,
+            Text = "Nota:", Left = x, Top = y + 3, Width = 31, Height = 18,
             ForeColor = Color.FromArgb(165, 175, 200), BackColor = inspectorPanel.BackColor,
-            Font = new Font("Segoe UI", 7.5f, FontStyle.Bold)
+            Font = new Font("Segoe UI", 7.4f, FontStyle.Bold)
         });
-        x += 36;
+        x += 31;
 
         _txtNoteText = new TextBox
         {
-            Left = x, Top = y, Width = 115, Height = 22,
+            Left = x, Top = y, Width = 94, Height = 22,
             BackColor = Color.FromArgb(16, 18, 28), ForeColor = Color.White,
-            BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 8.5f)
+            BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 8.3f)
         };
         _txtNoteText.KeyDown += delegate(object s, KeyEventArgs e)
         {
@@ -484,67 +489,67 @@ public class TimelineEditorForm : Form
         };
         _txtNoteText.Leave += delegate { ApplyInspectorText(); };
         inspectorPanel.Controls.Add(_txtNoteText);
-        x += 120;
+        x += 97;
 
         _cmbNoteType = new ComboBox
         {
-            Left = x, Top = y, Width = 84, Height = 22,
+            Left = x, Top = y, Width = 74, Height = 22,
             DropDownStyle = ComboBoxStyle.DropDownList,
             BackColor = Color.FromArgb(24, 26, 38), ForeColor = Color.White,
-            Font = new Font("Segoe UI", 7.5f)
+            Font = new Font("Segoe UI", 7.4f)
         };
         _cmbNoteType.Items.AddRange(new object[] { ": Normal", "* Golden", "F Libre", "R Rap" });
         _cmbNoteType.SelectedIndexChanged += delegate { ApplyInspectorType(); };
         inspectorPanel.Controls.Add(_cmbNoteType);
-        x += 90;
+        x += 77;
 
         // Pitch controls
         inspectorPanel.Controls.Add(new Label
         {
-            Text = "Tono:", Left = x, Top = y + 3, Width = 34, Height = 18,
+            Text = "Tono:", Left = x, Top = y + 3, Width = 32, Height = 18,
             ForeColor = Color.FromArgb(240, 200, 90), BackColor = inspectorPanel.BackColor,
-            Font = new Font("Segoe UI", 7.5f, FontStyle.Bold)
+            Font = new Font("Segoe UI", 7.4f, FontStyle.Bold)
         });
-        x += 35;
+        x += 32;
 
-        MakeSmallBtn(inspectorPanel, "-12", x, y, 36, 22, Color.FromArgb(65, 42, 75), delegate { ShiftSelectedPitch(-12); }); x += 38;
-        MakeSmallBtn(inspectorPanel, "-1",  x, y, 28, 22, btnBg, delegate { ShiftSelectedPitch(-1); }); x += 30;
+        MakeSmallBtn(inspectorPanel, "-12", x, y, 30, 22, Color.FromArgb(65, 42, 75), delegate { ShiftSelectedPitch(-12); }); x += 32;
+        MakeSmallBtn(inspectorPanel, "-1",  x, y, 24, 22, btnBg, delegate { ShiftSelectedPitch(-1); }); x += 26;
         _lbPitchVal = new Label
         {
-            Text = "--", Left = x, Top = y + 3, Width = 62, Height = 18,
+            Text = "--", Left = x, Top = y + 3, Width = 48, Height = 18,
             ForeColor = Color.FromArgb(255, 235, 120), BackColor = Color.FromArgb(18, 20, 30),
-            TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Consolas", 8f, FontStyle.Bold)
+            TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Consolas", 7.8f, FontStyle.Bold)
         };
         inspectorPanel.Controls.Add(_lbPitchVal);
-        x += 64;
-        MakeSmallBtn(inspectorPanel, "+1",  x, y, 28, 22, btnBg, delegate { ShiftSelectedPitch(1); }); x += 30;
-        MakeSmallBtn(inspectorPanel, "+12", x, y, 36, 22, Color.FromArgb(65, 42, 75), delegate { ShiftSelectedPitch(12); }); x += 42;
+        x += 50;
+        MakeSmallBtn(inspectorPanel, "+1",  x, y, 24, 22, btnBg, delegate { ShiftSelectedPitch(1); }); x += 26;
+        MakeSmallBtn(inspectorPanel, "+12", x, y, 30, 22, Color.FromArgb(65, 42, 75), delegate { ShiftSelectedPitch(12); }); x += 33;
 
         // Acciones de nota / frase
-        MakeSmallBtn(inspectorPanel, "✂ Cabezal", x, y, 68, 22, Color.FromArgb(115, 58, 32), delegate { SplitNoteAtPlayhead(); }); x += 71;
-        MakeSmallBtn(inspectorPanel, "Dividir", x, y, 48, 22, btnBg, delegate { SplitSelectedNote(); }); x += 51;
-        MakeSmallBtn(inspectorPanel, "Unir", x, y, 40, 22, btnBg, delegate { MergeSelectedNotes(); }); x += 43;
-        MakeSmallBtn(inspectorPanel, "Borrar", x, y, 46, 22, Color.FromArgb(95, 36, 40), delegate { DeleteSelectedNotes(); }); x += 51;
+        MakeSmallBtn(inspectorPanel, "✂ Cabezal", x, y, 60, 22, Color.FromArgb(115, 58, 32), delegate { SplitNoteAtPlayhead(); }); x += 62;
+        MakeSmallBtn(inspectorPanel, "Dividir", x, y, 42, 22, btnBg, delegate { SplitSelectedNote(); }); x += 44;
+        MakeSmallBtn(inspectorPanel, "Unir", x, y, 34, 22, btnBg, delegate { MergeSelectedNotes(); }); x += 36;
+        MakeSmallBtn(inspectorPanel, "Borrar", x, y, 42, 22, Color.FromArgb(95, 36, 40), delegate { DeleteSelectedNotes(); }); x += 45;
 
-        MakeSmallBtn(inspectorPanel, "Cortar Frase", x, y, 72, 22, Color.FromArgb(35, 65, 88), delegate { SplitPhraseAtSelected(); }); x += 75;
-        MakeSmallBtn(inspectorPanel, "Unir Frase", x, y, 64, 22, Color.FromArgb(35, 65, 88), delegate { MergeWithNextPhrase(); }); x += 67;
-        MakeSmallBtn(inspectorPanel, "Auto-Frases", x, y, 70, 22, Color.FromArgb(42, 58, 82), delegate { AutoPhrases(); }); x += 73;
-        MakeSmallBtn(inspectorPanel, "Pegar Letra", x, y, 70, 22, Color.FromArgb(42, 58, 82), delegate { PasteLyricsAlign(); }); x += 75;
+        MakeSmallBtn(inspectorPanel, "Cortar Frase", x, y, 64, 22, Color.FromArgb(35, 65, 88), delegate { SplitPhraseAtSelected(); }); x += 66;
+        MakeSmallBtn(inspectorPanel, "Unir Frase", x, y, 56, 22, Color.FromArgb(35, 65, 88), delegate { MergeWithNextPhrase(); }); x += 58;
+        MakeSmallBtn(inspectorPanel, "Auto-Frases", x, y, 64, 22, Color.FromArgb(42, 58, 82), delegate { AutoPhrases(); }); x += 66;
+        MakeSmallBtn(inspectorPanel, "Pegar Letra", x, y, 62, 22, Color.FromArgb(42, 58, 82), delegate { PasteLyricsAlign(); }); x += 65;
 
         // Ajuste global GAP
         _lbGapVal = new Label
         {
-            Text = "GAP: 0ms", Left = x, Top = y + 3, Width = 76, Height = 18,
+            Text = "GAP: 0ms", Left = x, Top = y + 3, Width = 68, Height = 18,
             ForeColor = Color.FromArgb(140, 220, 170), BackColor = inspectorPanel.BackColor,
-            Font = new Font("Consolas", 7.5f, FontStyle.Bold)
+            Font = new Font("Consolas", 7.3f, FontStyle.Bold)
         };
         inspectorPanel.Controls.Add(_lbGapVal);
-        x += 78;
-        MakeSmallBtn(inspectorPanel, "-50ms", x, y, 42, 22, Color.FromArgb(32, 70, 52), delegate { AdjustGlobalGap(-50); }); x += 44;
-        MakeSmallBtn(inspectorPanel, "+50ms", x, y, 42, 22, Color.FromArgb(32, 70, 52), delegate { AdjustGlobalGap(50); }); x += 48;
+        x += 69;
+        MakeSmallBtn(inspectorPanel, "-50ms", x, y, 38, 22, Color.FromArgb(32, 70, 52), delegate { AdjustGlobalGap(-50); }); x += 40;
+        MakeSmallBtn(inspectorPanel, "+50ms", x, y, 38, 22, Color.FromArgb(32, 70, 52), delegate { AdjustGlobalGap(50); }); x += 42;
 
         // Toggle Piano Roll / Vista Clips NLE
-        _btnViewMode = MakeSmallBtn(inspectorPanel, "♪ Piano Roll", x, y, 86, 22, Color.FromArgb(52, 42, 92), delegate
+        _btnViewMode = MakeSmallBtn(inspectorPanel, "♪ Piano Roll", x, y, 76, 22, Color.FromArgb(52, 42, 92), delegate
         {
             PianoRollMode = !PianoRollMode;
             _btnViewMode.Text = PianoRollMode ? "≡ Vista Clips" : "♪ Piano Roll";
@@ -552,6 +557,22 @@ public class TimelineEditorForm : Form
             UpdateLabelHeights();
             tlCanvas.Invalidate();
         });
+        x += 80;
+
+        // Recorte completo de canción (audio + vídeo + stems + tiempos TXT)
+        _btnTrimIn = MakeSmallBtn(inspectorPanel, "[ In", x, y, 36, 22, Color.FromArgb(20, 96, 86), delegate { SetTrimStart(CurrentSec); });
+        _toolTip.SetToolTip(_btnTrimIn, "Marcar INICIO de recorte en el cabezal [I] (para quitar intro larga)");
+        x += 38;
+        _btnTrimOut = MakeSmallBtn(inspectorPanel, "Out ]", x, y, 42, 22, Color.FromArgb(142, 76, 24), delegate { SetTrimEnd(CurrentSec); });
+        _toolTip.SetToolTip(_btnTrimOut, "Marcar FIN de recorte en el cabezal [O] (para quitar outro largo)");
+        x += 44;
+        _btnTrimApply = MakeSmallBtn(inspectorPanel, "✂ Recortar", x, y, 70, 22, Color.FromArgb(54, 46, 56), delegate { ApplySongTrim(); });
+        _btnTrimApply.Enabled = false;
+        _toolTip.SetToolTip(_btnTrimApply, "Recorta audio, vídeo, stems Voice-Off y recalcula automáticamente el TXT y #GAP");
+        x += 72;
+        _btnTrimClear = MakeSmallBtn(inspectorPanel, "×", x, y, 22, 22, Color.FromArgb(50, 44, 54), delegate { ClearTrimMarkers(); });
+        _btnTrimClear.Enabled = false;
+        _toolTip.SetToolTip(_btnTrimClear, "Quitar marcas [ In / Out ]");
     }
 
     public void UpdateInspector()
@@ -1373,6 +1394,9 @@ public class TimelineEditorForm : Form
         SelectedNote = null;
         SelectedNotes.Clear();
         AudioDurationSec = 0;
+        TrimStartSec = -1;
+        TrimEndSec = -1;
+        UpdateTrimUi();
         _userAdjustedZoom = false;
         if (!File.Exists(txtPath)) { statusBar.Text = "  Error: no existe " + txtPath; return; }
         _lastFolder = Path.GetDirectoryName(txtPath);
@@ -2236,6 +2260,569 @@ public class TimelineEditorForm : Form
         }
     }
 
+    // ── Recorte completo de canción (Audio + Vídeo + Stems + Tiempos TXT) ────
+
+    public double GetSongTotalSec()
+    {
+        if (AudioDurationSec > 0.5) return AudioDurationSec;
+        if (Song != null) return Math.Max(0.0, Song.BeatToSec(MaxTimelineBeat()));
+        return 0.0;
+    }
+
+    public static string FormatTrimTime(double sec)
+    {
+        if (sec < 0) sec = 0;
+        int m = (int)(sec / 60.0);
+        double r = sec - m * 60.0;
+        return m + ":" + r.ToString("00.00", CultureInfo.InvariantCulture);
+    }
+
+    public void SetTrimStart(double sec)
+    {
+        if (Song == null || _trimBusy) return;
+        double total = GetSongTotalSec();
+        if (sec < 0) sec = 0;
+        if (total > 0 && sec > total - 2.0) sec = Math.Max(0.0, total - 2.0);
+        if (TrimEndSec > 0 && sec > TrimEndSec - 2.0)
+            sec = Math.Max(0.0, TrimEndSec - 2.0);
+        TrimStartSec = (sec <= 0.05) ? -1 : sec;
+        UpdateTrimUi();
+        InvalidateTimeline();
+    }
+
+    public void SetTrimEnd(double sec)
+    {
+        if (Song == null || _trimBusy) return;
+        double total = GetSongTotalSec();
+        if (total > 0 && sec > total) sec = total;
+        double minEnd = (TrimStartSec > 0 ? TrimStartSec : 0.0) + 2.0;
+        if (sec < minEnd) sec = minEnd;
+        if (total > 0 && sec >= total - 0.05)
+            TrimEndSec = -1;
+        else
+            TrimEndSec = sec;
+        UpdateTrimUi();
+        InvalidateTimeline();
+    }
+
+    public void ClearTrimMarkers()
+    {
+        if (_trimBusy) return;
+        TrimStartSec = -1;
+        TrimEndSec = -1;
+        UpdateTrimUi();
+        InvalidateTimeline();
+        if (statusBar != null) statusBar.Text = "  Marcas de recorte [ In / Out ] eliminadas.";
+    }
+
+    public void UpdateTrimUi()
+    {
+        bool hasIn = TrimStartSec > 0.05;
+        bool hasOut = TrimEndSec > 0.05;
+        bool active = (hasIn || hasOut) && !_trimBusy;
+        if (_btnTrimApply != null)
+        {
+            _btnTrimApply.Enabled = active;
+            _btnTrimApply.BackColor = active ? Color.FromArgb(196, 78, 34) : Color.FromArgb(54, 46, 56);
+        }
+        if (_btnTrimClear != null)
+        {
+            _btnTrimClear.Enabled = active;
+            _btnTrimClear.BackColor = active ? Color.FromArgb(92, 42, 48) : Color.FromArgb(50, 44, 54);
+        }
+        if (_btnTrimIn != null)
+        {
+            _btnTrimIn.Enabled = !_trimBusy;
+            _btnTrimIn.BackColor = hasIn ? Color.FromArgb(24, 138, 118) : Color.FromArgb(20, 96, 86);
+        }
+        if (_btnTrimOut != null)
+        {
+            _btnTrimOut.Enabled = !_trimBusy;
+            _btnTrimOut.BackColor = hasOut ? Color.FromArgb(190, 96, 26) : Color.FromArgb(142, 76, 24);
+        }
+
+        if (active && statusBar != null && Song != null)
+        {
+            double total = GetSongTotalSec();
+            double cIn = hasIn ? TrimStartSec : 0.0;
+            double cOut = (hasOut && (total <= 0 || TrimEndSec < total)) ? TrimEndSec : total;
+            double newDur = Math.Max(0.0, cOut - cIn);
+            double cutTail = (total > cOut) ? (total - cOut) : 0.0;
+            statusBar.Text = "  ✂ Recorte: " + FormatTrimTime(cIn) + " -> " + FormatTrimTime(cOut)
+                + "  (Nueva duración: " + FormatTrimTime(newDur)
+                + " | Quita " + cIn.ToString("0.0", CultureInfo.InvariantCulture) + "s inicio, "
+                + cutTail.ToString("0.0", CultureInfo.InvariantCulture) + "s final) — Pulsa '✂ Recortar' para aplicar.";
+        }
+    }
+
+    string FindFfmpegPath()
+    {
+        var baseDir = AppDomain.CurrentDomain.BaseDirectory;
+        var parentDir = Path.GetFullPath(Path.Combine(baseDir, ".."));
+        var candidates = new string[] {
+            Path.Combine(baseDir, "ffmpeg.exe"),
+            Path.Combine(baseDir, "tools", "ffmpeg.exe"),
+            Path.Combine(baseDir, "dist", "ffmpeg.exe"),
+            Path.Combine(parentDir, "tools", "ffmpeg.exe"),
+            Path.Combine(parentDir, "ffmpeg.exe"),
+            Path.Combine(Environment.CurrentDirectory, "ffmpeg.exe"),
+            Path.Combine(Environment.CurrentDirectory, "tools", "ffmpeg.exe")
+        };
+        for (int i = 0; i < candidates.Length; i++)
+            if (File.Exists(candidates[i])) return candidates[i];
+
+        string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
+        foreach (string dir in pathEnv.Split(';'))
+        {
+            if (string.IsNullOrEmpty(dir)) continue;
+            try
+            {
+                string full = Path.Combine(dir.Trim(), "ffmpeg.exe");
+                if (File.Exists(full)) return full;
+            }
+            catch { }
+        }
+        return "";
+    }
+
+    static bool IsVideoExtension(string ext)
+    {
+        string e = (ext ?? "").ToLowerInvariant();
+        return e == ".mp4" || e == ".mkv" || e == ".avi" || e == ".webm" || e == ".mov" || e == ".mpg" || e == ".mpeg" || e == ".m4v";
+    }
+
+    static string RunFfmpegTrim(string ffmpegPath, string srcPath, string dstPath, double startSec, double durSec, bool isVideo, bool fadeIn, bool fadeOut)
+    {
+        string ext = (Path.GetExtension(srcPath) ?? "").ToLowerInvariant();
+        string ss = Math.Max(0.0, startSec).ToString("0.###", CultureInfo.InvariantCulture);
+        string tt = Math.Max(0.5, durSec).ToString("0.###", CultureInfo.InvariantCulture);
+
+        string args;
+        if (isVideo)
+        {
+            string vCodec;
+            if (ext == ".webm")
+                vCodec = "-c:v libvpx -crf 10 -b:v 2M -c:a libopus -b:a 160k";
+            else if (ext == ".avi")
+                vCodec = "-c:v mpeg4 -qscale:v 3 -c:a libmp3lame -b:a 192k";
+            else if (ext == ".mp4" || ext == ".mov" || ext == ".m4v")
+                vCodec = "-c:v libx264 -preset fast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart";
+            else
+                vCodec = "-c:v libx264 -preset fast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k";
+
+            args = "-y -hide_banner -loglevel error -ss " + ss + " -i \"" + srcPath + "\" -t " + tt
+                + " -map 0:v:0 -map 0:a? " + vCodec + " \"" + dstPath + "\"";
+        }
+        else
+        {
+            var filters = new List<string>();
+            if (fadeIn && durSec > 0.2)
+                filters.Add("afade=t=in:st=0:d=0.02");
+            if (fadeOut && durSec > 0.8)
+            {
+                double foDur = Math.Min(0.35, durSec * 0.15);
+                double foSt = Math.Max(0.0, durSec - foDur);
+                filters.Add("afade=t=out:st=" + foSt.ToString("0.###", CultureInfo.InvariantCulture)
+                    + ":d=" + foDur.ToString("0.###", CultureInfo.InvariantCulture));
+            }
+            string afPart = filters.Count > 0 ? (" -af \"" + string.Join(",", filters.ToArray()) + "\"") : "";
+
+            string aCodec;
+            if (ext == ".mp3") aCodec = "-c:a libmp3lame -b:a 192k";
+            else if (ext == ".wav") aCodec = "-c:a pcm_s16le";
+            else if (ext == ".ogg") aCodec = "-c:a libvorbis -q:a 6";
+            else if (ext == ".flac") aCodec = "-c:a flac";
+            else if (ext == ".m4a" || ext == ".aac") aCodec = "-c:a aac -b:a 192k";
+            else aCodec = "-c:a libmp3lame -b:a 192k";
+
+            args = "-y -hide_banner -loglevel error -ss " + ss + " -i \"" + srcPath + "\" -t " + tt
+                + " -vn" + afPart + " " + aCodec + " \"" + dstPath + "\"";
+        }
+
+        var psi = new ProcessStartInfo
+        {
+            FileName = ffmpegPath,
+            Arguments = args,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardError = true,
+            RedirectStandardOutput = true
+        };
+        using (var p = Process.Start(psi))
+        {
+            string err = p.StandardError.ReadToEnd();
+            p.WaitForExit();
+            if (p.ExitCode != 0)
+                return string.IsNullOrEmpty(err) ? ("FFmpeg falló con código " + p.ExitCode) : err.Trim();
+            if (!File.Exists(dstPath) || new FileInfo(dstPath).Length < 512)
+                return "FFmpeg generó un archivo vacío o inválido.";
+            return null;
+        }
+    }
+
+    static void ReplaceFileWithRetry(string tmpPath, string targetPath)
+    {
+        Exception lastErr = null;
+        for (int attempt = 0; attempt < 8; attempt++)
+        {
+            try
+            {
+                if (File.Exists(targetPath)) File.Delete(targetPath);
+                File.Move(tmpPath, targetPath);
+                return;
+            }
+            catch (Exception ex)
+            {
+                lastErr = ex;
+                Thread.Sleep(200);
+            }
+        }
+        throw lastErr;
+    }
+
+    static void ApplyTrimToSongModel(TLSong song, double cutStart, double cutEnd, double origVideoGap, bool videoTrimmed, out int removedNotes, out int keptNotes)
+    {
+        removedNotes = 0;
+        keptNotes = 0;
+        if (song == null) return;
+
+        double bpm = Math.Max(1.0, song.Bpm);
+        double beatSec = 15.0 / bpm;
+        bool anyStartTrimmed = false;
+        var surviving = new List<TLNote>();
+        var survStart = new List<double>();
+        var survEnd = new List<double>();
+
+        for (int i = 0; i < song.Notes.Count; i++)
+        {
+            var n = song.Notes[i];
+            double t0 = song.BeatToSec(n.Beat);
+            double t1 = song.BeatToSec(n.Beat + Math.Max(1, n.Duration));
+            if (t1 <= cutStart + 0.015 || t0 >= cutEnd - 0.015)
+            {
+                removedNotes++;
+                if (t1 <= cutStart + 0.015) anyStartTrimmed = true;
+                continue;
+            }
+            double nt0 = t0;
+            double nt1 = t1;
+            if (nt0 < cutStart) { nt0 = cutStart; anyStartTrimmed = true; }
+            if (nt1 > cutEnd) { nt1 = cutEnd; }
+            if (nt1 - nt0 < beatSec * 0.4) nt1 = nt0 + beatSec;
+
+            surviving.Add(n);
+            survStart.Add(nt0);
+            survEnd.Add(nt1);
+        }
+
+        keptNotes = surviving.Count;
+
+        // Caso óptimo: el corte inicial cae dentro del #GAP original y no corta ninguna nota al inicio => 0 error de cuantización
+        if (!anyStartTrimmed && cutStart * 1000.0 <= song.GapMs + 0.5)
+        {
+            song.GapMs = Math.Max(0.0, song.GapMs - cutStart * 1000.0);
+            for (int i = 0; i < surviving.Count; i++)
+            {
+                double origEnd = song.BeatToSec(surviving[i].Beat + surviving[i].Duration);
+                if (origEnd > cutEnd - cutStart)
+                {
+                    int newDur = Math.Max(1, (int)Math.Round((survEnd[i] - survStart[i]) / beatSec));
+                    surviving[i].Duration = newDur;
+                }
+            }
+            song.Notes = surviving;
+        }
+        else
+        {
+            // Recalibración exacta desde la primera nota superviviente
+            double newGapMs = 0.0;
+            if (surviving.Count > 0)
+                newGapMs = Math.Max(0.0, (survStart[0] - cutStart) * 1000.0);
+
+            song.GapMs = newGapMs;
+            int prevEndBeat = 0;
+            for (int i = 0; i < surviving.Count; i++)
+            {
+                double relStartSec = Math.Max(0.0, (survStart[i] - cutStart) - (newGapMs / 1000.0));
+                double durSec = Math.Max(beatSec, survEnd[i] - survStart[i]);
+                int newBeat = Math.Max(0, (int)Math.Round(relStartSec / beatSec));
+                if (i > 0 && newBeat < prevEndBeat) newBeat = prevEndBeat;
+                int newDur = Math.Max(1, (int)Math.Round(durSec / beatSec));
+                surviving[i].Beat = newBeat;
+                surviving[i].Duration = newDur;
+                prevEndBeat = newBeat + newDur;
+            }
+            song.Notes = surviving;
+        }
+
+        // Actualizar encabezados #VIDEOGAP / eliminar #START y #END obsoletos
+        double newVideoGap = origVideoGap;
+        if (videoTrimmed)
+            newVideoGap = (cutStart + origVideoGap < 0.0) ? (cutStart + origVideoGap) : 0.0;
+
+        song.VideoGap = newVideoGap;
+        var cleanHeaders = new List<string>();
+        bool wroteVideoGap = false;
+        for (int i = 0; i < song.RawHeader.Count; i++)
+        {
+            string h = song.RawHeader[i];
+            if (h.StartsWith("#START:", StringComparison.OrdinalIgnoreCase) ||
+                h.StartsWith("#END:", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (h.StartsWith("#VIDEOGAP:", StringComparison.OrdinalIgnoreCase))
+            {
+                if (Math.Abs(newVideoGap) > 0.005)
+                    cleanHeaders.Add("#VIDEOGAP:" + newVideoGap.ToString("0.###", CultureInfo.InvariantCulture));
+                wroteVideoGap = true;
+                continue;
+            }
+            cleanHeaders.Add(h);
+        }
+        if (!wroteVideoGap && Math.Abs(newVideoGap) > 0.005)
+            cleanHeaders.Add("#VIDEOGAP:" + newVideoGap.ToString("0.###", CultureInfo.InvariantCulture));
+        song.RawHeader = cleanHeaders;
+        song.RebuildPhrases();
+    }
+
+    sealed class TrimJobItem
+    {
+        public string Path;
+        public string TempPath;
+        public string Label;
+        public bool IsVideo;
+        public double StartSec;
+    }
+
+    public void ApplySongTrim()
+    {
+        if (Song == null || _trimBusy) return;
+
+        double totalSec = GetSongTotalSec();
+        if (totalSec <= 3.0)
+        {
+            MessageBox.Show("No se pudo determinar la duración total de la canción para recortar.",
+                "Recortar canción", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        bool hasIn = TrimStartSec > 0.05;
+        bool hasOut = TrimEndSec > 0.05 && TrimEndSec < totalSec - 0.05;
+        if (!hasIn && !hasOut)
+        {
+            MessageBox.Show("Coloca primero al menos una marca de recorte:\n\n"
+                + "• Pulsa '[ In' (o tecla I) donde quieres que empiece la canción.\n"
+                + "• Pulsa 'Out ]' (o tecla O) donde quieres que termine.\n"
+                + "• También puedes arrastrar las banderas IN / OUT en la regla.",
+                "Sin marcas de recorte", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        double cutStart = hasIn ? TrimStartSec : 0.0;
+        double cutEnd = hasOut ? TrimEndSec : totalSec;
+        double newDur = cutEnd - cutStart;
+        if (newDur < 3.0)
+        {
+            MessageBox.Show("El tramo seleccionado debe durar al menos 3 segundos.",
+                "Tramo demasiado corto", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        string ffmpegPath = FindFfmpegPath();
+        if (string.IsNullOrEmpty(ffmpegPath))
+        {
+            var rTool = MessageBox.Show(
+                "Se necesita ffmpeg.exe para recortar el audio y el vídeo.\n\n"
+                + "¿Quieres abrir el gestor de Herramientas para descargarlo en 1 clic?",
+                "Falta FFmpeg", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+            if (rTool == DialogResult.Yes && OnOpenToolsRequested != null)
+                OnOpenToolsRequested();
+            return;
+        }
+
+        // Recopilar todos los archivos multimedia únicos de la canción
+        var jobs = new List<TrimJobItem>();
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        double vgSec = EffectiveVideoGapSec();
+
+        string aud = FindAudioFile();
+        string voc = FindVocals();
+        string inst = FindInstrumental();
+        string vid = FindVideoFile();
+
+        Action<string, string, bool> addMedia = delegate(string p, string lbl, bool isVid)
+        {
+            if (string.IsNullOrEmpty(p) || !File.Exists(p)) return;
+            string full = Path.GetFullPath(p);
+            if (!seenPaths.Add(full)) return;
+            string dir = Path.GetDirectoryName(full);
+            string baseName = Path.GetFileNameWithoutExtension(full);
+            string ext = Path.GetExtension(full);
+            bool videoSameAsAudio = isVid && !string.IsNullOrEmpty(aud) &&
+                string.Equals(Path.GetFullPath(aud), full, StringComparison.OrdinalIgnoreCase);
+            double start = (isVid && !videoSameAsAudio) ? Math.Max(0.0, cutStart + vgSec) : cutStart;
+            jobs.Add(new TrimJobItem
+            {
+                Path = full,
+                TempPath = Path.Combine(dir, baseName + ".__trim_tmp__" + ext),
+                Label = lbl,
+                IsVideo = isVid,
+                StartSec = start
+            });
+        };
+
+        if (!string.IsNullOrEmpty(vid)) addMedia(vid, "Vídeo (" + Path.GetFileName(vid) + ")", IsVideoExtension(Path.GetExtension(vid)));
+        if (!string.IsNullOrEmpty(aud)) addMedia(aud, "Audio (" + Path.GetFileName(aud) + ")", IsVideoExtension(Path.GetExtension(aud)));
+        if (!string.IsNullOrEmpty(voc)) addMedia(voc, "Voz / Stem (" + Path.GetFileName(voc) + ")", false);
+        if (!string.IsNullOrEmpty(inst)) addMedia(inst, "Instrumental / Stem (" + Path.GetFileName(inst) + ")", false);
+
+        if (jobs.Count == 0)
+        {
+            MessageBox.Show("No se encontraron archivos de audio o vídeo en la carpeta de la canción.",
+                "Sin archivos multimedia", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        // Contar notas afectadas para el resumen de confirmación
+        int previewOut = 0, previewKeep = 0;
+        for (int i = 0; i < Song.Notes.Count; i++)
+        {
+            var n = Song.Notes[i];
+            double t0 = Song.BeatToSec(n.Beat);
+            double t1 = Song.BeatToSec(n.Beat + Math.Max(1, n.Duration));
+            if (t1 <= cutStart + 0.015 || t0 >= cutEnd - 0.015) previewOut++;
+            else previewKeep++;
+        }
+
+        var summary = new StringBuilder();
+        summary.AppendLine("¿Recortar la canción completa con estas marcas?");
+        summary.AppendLine();
+        summary.AppendLine("• Tramo conservado: " + FormatTrimTime(cutStart) + "  →  " + FormatTrimTime(cutEnd));
+        summary.AppendLine("• Nueva duración: " + FormatTrimTime(newDur) + "  (antes: " + FormatTrimTime(totalSec) + ")");
+        summary.AppendLine("• Se quitan " + cutStart.ToString("0.0", CultureInfo.InvariantCulture) + "s al inicio y "
+            + Math.Max(0.0, totalSec - cutEnd).ToString("0.0", CultureInfo.InvariantCulture) + "s al final.");
+        summary.AppendLine("• Notas: " + previewKeep + " conservadas" + (previewOut > 0 ? (" (" + previewOut + " descartadas fuera del rango)") : " (todas conservadas)") + ".");
+        summary.AppendLine();
+        summary.AppendLine("Archivos que se recortarán:");
+        for (int i = 0; i < jobs.Count; i++)
+            summary.AppendLine("  - " + jobs[i].Label);
+        summary.AppendLine("  - " + Path.GetFileName(txtPath) + " (se guardará copia .txt.bak)");
+        summary.AppendLine();
+        summary.AppendLine("Nota: los archivos de audio y vídeo se sobrescribirán con la versión recortada.");
+
+        var confirm = MessageBox.Show(summary.ToString(), "Confirmar recorte de canción",
+            MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        if (confirm != DialogResult.Yes) return;
+
+        // Detener reproducción para soltar bloqueos de archivo en Windows
+        _trimBusy = true;
+        UpdateTrimUi();
+        StopMpv();
+        Cursor = Cursors.WaitCursor;
+        statusBar.Text = "  ✂ Preparando recorte de audio, vídeo y tiempos...";
+        Application.DoEvents();
+
+        bool doFadeIn = cutStart > 0.05;
+        bool doFadeOut = hasOut;
+        bool anyVideoTrimmed = false;
+        for (int i = 0; i < jobs.Count; i++)
+            if (jobs[i].IsVideo) anyVideoTrimmed = true;
+
+        var worker = new Thread(delegate()
+        {
+            string failMsg = null;
+            try
+            {
+                Thread.Sleep(350);
+
+                // Paso 1: Generar todos los recortes en temporales (no tocamos los originales hasta que TODOS tengan éxito)
+                for (int i = 0; i < jobs.Count; i++)
+                {
+                    var item = jobs[i];
+                    int stepNum = i + 1;
+                    int totalSteps = jobs.Count;
+                    try
+                    {
+                        BeginInvoke((Action)delegate
+                        {
+                            statusBar.Text = "  ✂ Recortando (" + stepNum + "/" + totalSteps + "): " + item.Label + "...";
+                        });
+                    }
+                    catch { }
+
+                    if (File.Exists(item.TempPath))
+                    {
+                        try { File.Delete(item.TempPath); } catch { }
+                    }
+
+                    string err = RunFfmpegTrim(ffmpegPath, item.Path, item.TempPath, item.StartSec, newDur, item.IsVideo, doFadeIn, doFadeOut);
+                    if (err != null)
+                    {
+                        failMsg = "Error al recortar " + item.Label + ":\n" + err;
+                        break;
+                    }
+                }
+
+                // Paso 2: Si TODOS los temporales son válidos, reemplazar los archivos reales
+                if (failMsg == null)
+                {
+                    try
+                    {
+                        BeginInvoke((Action)delegate
+                        {
+                            statusBar.Text = "  ✂ Aplicando archivos recortados y recalculando tiempos del TXT...";
+                        });
+                    }
+                    catch { }
+
+                    for (int i = 0; i < jobs.Count; i++)
+                        ReplaceFileWithRetry(jobs[i].TempPath, jobs[i].Path);
+                }
+            }
+            catch (Exception ex)
+            {
+                failMsg = ex.Message;
+            }
+            finally
+            {
+                // Limpiar cualquier temporal sobrante si hubo fallo
+                for (int i = 0; i < jobs.Count; i++)
+                {
+                    try { if (File.Exists(jobs[i].TempPath)) File.Delete(jobs[i].TempPath); } catch { }
+                }
+            }
+
+            try
+            {
+                BeginInvoke((Action)delegate
+                {
+                    _trimBusy = false;
+                    Cursor = Cursors.Default;
+                    if (failMsg != null)
+                    {
+                        UpdateTrimUi();
+                        StartDualPlayback();
+                        MessageBox.Show("No se pudo completar el recorte. Los archivos originales permanecen intactos.\n\n" + failMsg,
+                            "Error al recortar canción", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        statusBar.Text = "  ✗ Error al recortar la canción.";
+                        return;
+                    }
+
+                    int removedN, keptN;
+                    ApplyTrimToSongModel(Song, cutStart, cutEnd, vgSec, anyVideoTrimmed, out removedN, out keptN);
+                    SaveTxt();
+                    TrimStartSec = -1;
+                    TrimEndSec = -1;
+                    LoadSong();
+                    statusBar.Text = "  ✓ Canción recortada (" + FormatTrimTime(newDur) + ") — Audio, vídeo y tiempos TXT actualizados"
+                        + (removedN > 0 ? (" (" + removedN + " notas fuera de rango eliminadas).") : ".");
+                });
+            }
+            catch { }
+        });
+        worker.IsBackground = true;
+        worker.Start();
+    }
+
     // ── Dividir nota (varias palabras o 1 palabra en 2 silabas/mitades) ───────
 
     public void SplitSelectedNote()
@@ -2399,6 +2986,8 @@ public class TimelineEditorForm : Form
         if (e.Control && e.KeyCode == Keys.K) { SplitNoteAtPlayhead(); e.Handled = true; return; }
         if (!e.Control && !e.Alt && e.KeyCode == Keys.S) { SplitNoteAtPlayhead(); e.Handled = true; return; }
         if (!e.Control && !e.Alt && e.KeyCode == Keys.F) { FitAll(); e.Handled = true; return; }
+        if (!e.Control && !e.Alt && e.KeyCode == Keys.I) { SetTrimStart(CurrentSec); e.Handled = true; return; }
+        if (!e.Control && !e.Alt && e.KeyCode == Keys.O) { SetTrimEnd(CurrentSec); e.Handled = true; return; }
         if (!e.Control && !e.Alt && e.KeyCode == Keys.N)
         {
             SnapEnabled = !SnapEnabled;
@@ -2790,6 +3379,7 @@ public class TimelineCanvas : Control
 
     private bool _dragWaveSep;
     private int _dragWaveSepAnchor, _dragWaveSepOrig;
+    private int _dragTrimMode = 0; // 1 = IN, 2 = OUT
 
     private bool panning;
     private int panAnchorX;
@@ -2849,6 +3439,7 @@ public class TimelineCanvas : Control
 
         if (host.SelectedNotes.Count > 1) DrawGroupBox(g, ppb, sb, host.PianoRollMode ? notesY : notesY + PHRASE_LANE_H);
         if (song != null) DrawSongBounds(g, song, ppb, sb);
+        if (song != null) DrawTrimMarkers(g, song, ppb, sb);
         if (song != null) DrawSnapAndHover(g, song, ppb, sb);
         if (song != null) DrawPlayhead(g, song, ppb, sb);
         if (rubberBand) DrawRubberBand(g);
@@ -2916,6 +3507,95 @@ public class TimelineCanvas : Control
                 {
                     g.FillRectangle(gbg, gapX + 1, RULER_H - 15, 28, 14);
                     g.DrawString("GAP", f, gfg, gapX + 4, RULER_H - 15);
+                }
+            }
+        }
+    }
+
+    int HitTrimHandle(int mx, int my, double ppb, double sb)
+    {
+        if (host.Song == null) return 0;
+        var song = host.Song;
+        if (host.TrimStartSec > 0.05)
+        {
+            int inX = BX(song.SecToBeat(host.TrimStartSec), ppb, sb);
+            bool onFlag = (my >= 0 && my <= RULER_H + 10 && mx >= inX - 4 && mx <= inX + 78);
+            bool onLine = (Math.Abs(mx - inX) <= 5);
+            if (onFlag || onLine) return 1;
+        }
+        if (host.TrimEndSec > 0.05)
+        {
+            int outX = BX(song.SecToBeat(host.TrimEndSec), ppb, sb);
+            bool onFlag = (my >= 0 && my <= RULER_H + 10 && mx >= outX - 84 && mx <= outX + 4);
+            bool onLine = (Math.Abs(mx - outX) <= 5);
+            if (onFlag || onLine) return 2;
+        }
+        return 0;
+    }
+
+    void DrawTrimMarkers(Graphics g, TLSong song, double ppb, double sb)
+    {
+        bool hasIn = host.TrimStartSec > 0.05;
+        bool hasOut = host.TrimEndSec > 0.05;
+        if (!hasIn && !hasOut) return;
+
+        using (var cutTint = new SolidBrush(Color.FromArgb(128, 46, 10, 14)))
+        using (var cutHatch = new HatchBrush(HatchStyle.ForwardDiagonal, Color.FromArgb(48, 240, 74, 74), Color.Transparent))
+        using (var flagFont = new Font("Segoe UI", 7.3f, FontStyle.Bold))
+        {
+            if (hasIn)
+            {
+                int zeroX = BX(song.SecToBeat(0.0), ppb, sb);
+                int inX = BX(song.SecToBeat(host.TrimStartSec), ppb, sb);
+                int x1 = Math.Max(0, zeroX);
+                int x2 = Math.Min(Width, inX);
+                if (x2 > x1)
+                {
+                    g.FillRectangle(cutTint, x1, RULER_H, x2 - x1, Height - RULER_H);
+                    g.FillRectangle(cutHatch, x1, RULER_H, x2 - x1, Height - RULER_H);
+                }
+                if (inX >= -6 && inX <= Width + 6)
+                {
+                    using (var pen = new Pen(Color.FromArgb(52, 232, 198), 2f))
+                        g.DrawLine(pen, inX, 0, inX, Height);
+
+                    string lbl = "[ IN " + TimelineEditorForm.FormatTrimTime(host.TrimStartSec);
+                    int fw = Math.Max(66, (int)g.MeasureString(lbl, flagFont).Width + 8);
+                    int fx = Math.Max(0, Math.Min(Width - fw, inX));
+                    using (var bg = new SolidBrush(Color.FromArgb(240, 38, 198, 168)))
+                    using (var fg = new SolidBrush(Color.FromArgb(10, 20, 24)))
+                    {
+                        g.FillRectangle(bg, fx, 1, fw, 16);
+                        g.DrawString(lbl, flagFont, fg, fx + 4, 2);
+                    }
+                }
+            }
+
+            if (hasOut)
+            {
+                int outX = BX(song.SecToBeat(host.TrimEndSec), ppb, sb);
+                int endX = BX(host.MaxTimelineBeat(), ppb, sb);
+                int x1 = Math.Max(0, outX);
+                int x2 = Math.Min(Width, Math.Max(endX, outX));
+                if (x2 > x1)
+                {
+                    g.FillRectangle(cutTint, x1, RULER_H, x2 - x1, Height - RULER_H);
+                    g.FillRectangle(cutHatch, x1, RULER_H, x2 - x1, Height - RULER_H);
+                }
+                if (outX >= -6 && outX <= Width + 6)
+                {
+                    using (var pen = new Pen(Color.FromArgb(255, 148, 62), 2f))
+                        g.DrawLine(pen, outX, 0, outX, Height);
+
+                    string lbl = "OUT " + TimelineEditorForm.FormatTrimTime(host.TrimEndSec) + " ]";
+                    int fw = Math.Max(72, (int)g.MeasureString(lbl, flagFont).Width + 8);
+                    int fx = Math.Max(0, Math.Min(Width - fw, outX - fw));
+                    using (var bg = new SolidBrush(Color.FromArgb(240, 242, 126, 46)))
+                    using (var fg = new SolidBrush(Color.FromArgb(22, 12, 6)))
+                    {
+                        g.FillRectangle(bg, fx, 1, fw, 16);
+                        g.DrawString(lbl, flagFont, fg, fx + 4, 2);
+                    }
                 }
             }
         }
@@ -3747,6 +4427,16 @@ public class TimelineCanvas : Control
 
         if (e.Button == MouseButtons.Left)
         {
+            // Arrastrar directamente las marcas de recorte [ IN / OUT ]
+            int trimHit = HitTrimHandle(e.X, e.Y, ppb, sb);
+            if (trimHit != 0)
+            {
+                _dragTrimMode = trimHit;
+                Cursor = Cursors.SizeWE;
+                Capture = true;
+                return;
+            }
+
             // Clic en la REGLA DE TIEMPO: scrubbing continuo horizontal o zoom vertical al arrastrar arriba/abajo
             if (e.Y < RULER_H)
             {
@@ -3934,6 +4624,14 @@ public class TimelineCanvas : Control
         int notesY = sepY + SEP_H;
         int groupBoxTop = host.PianoRollMode ? notesY : notesY + PHRASE_LANE_H;
 
+        if (_dragTrimMode != 0 && host.Song != null)
+        {
+            double sec = host.Song.BeatToSec(XB(e.X, ppb, sb));
+            if (_dragTrimMode == 1) host.SetTrimStart(sec);
+            else if (_dragTrimMode == 2) host.SetTrimEnd(sec);
+            return;
+        }
+
         // Scrubbing horizontal / Zoom vertical al arrastrar desde la Regla (estilo Ableton / Premiere)
         if (_rulerScrubbing)
         {
@@ -4053,6 +4751,13 @@ public class TimelineCanvas : Control
         if (dragNote == null)
         {
             _snapGuideBeat = double.NaN;
+            if (HitTrimHandle(e.X, e.Y, ppb, sb) != 0)
+            {
+                _hoverNote = null;
+                Cursor = Cursors.SizeWE;
+                Invalidate();
+                return;
+            }
             if (e.Y < RULER_H)
             {
                 _hoverNote = null;
@@ -4155,6 +4860,12 @@ public class TimelineCanvas : Control
             Cursor = Cursors.Default;
             Invalidate();
             return;
+        }
+
+        if (_dragTrimMode != 0)
+        {
+            _dragTrimMode = 0; Capture = false; Cursor = Cursors.Default;
+            Invalidate(); return;
         }
 
         if (_dragWaveSep)
@@ -4454,7 +5165,39 @@ public class TimelineNavigatorBar : Control
             g.DrawLine(grip, vx2 - HANDLE_W + 6, hy + 4, vx2 - HANDLE_W + 6, hy + hh - 4);
         }
 
-        // 4) Linea roja del Playhead en vivo
+        // 4) Zonas de recorte [ IN / OUT ] en el minimapa global
+        if (host.TrimStartSec > 0.05)
+        {
+            int inPx = (int)Math.Round(((song.SecToBeat(host.TrimStartSec) - minB) / span) * Width);
+            int wCut = Math.Max(0, Math.Min(Width, inPx));
+            if (wCut > 0)
+            {
+                using (var cutB = new SolidBrush(Color.FromArgb(110, 180, 28, 38)))
+                    g.FillRectangle(cutB, 0, 1, wCut, Height - 2);
+            }
+            if (inPx >= 0 && inPx <= Width)
+            {
+                using (var inP = new Pen(Color.FromArgb(52, 232, 198), 2f))
+                    g.DrawLine(inP, inPx, 1, inPx, Height - 1);
+            }
+        }
+        if (host.TrimEndSec > 0.05)
+        {
+            int outPx = (int)Math.Round(((song.SecToBeat(host.TrimEndSec) - minB) / span) * Width);
+            int sx = Math.Max(0, Math.Min(Width, outPx));
+            if (sx < Width)
+            {
+                using (var cutB = new SolidBrush(Color.FromArgb(110, 180, 28, 38)))
+                    g.FillRectangle(cutB, sx, 1, Width - sx, Height - 2);
+            }
+            if (outPx >= 0 && outPx <= Width)
+            {
+                using (var outP = new Pen(Color.FromArgb(255, 148, 62), 2f))
+                    g.DrawLine(outP, outPx, 1, outPx, Height - 1);
+            }
+        }
+
+        // 5) Linea roja del Playhead en vivo
         int phX = (int)Math.Round(((song.SecToBeat(host.CurrentSec) - minB) / span) * Width);
         if (phX >= 0 && phX <= Width)
         {
