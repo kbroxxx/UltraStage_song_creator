@@ -112,8 +112,9 @@ if ($InstallPythonEnv) {
         Write-Host "`n[Python] Creando entorno virtual .venv con $pyExe..." -ForegroundColor Cyan
         & $pyExe -m venv $venvDir
     }
+    $ErrorActionPreference = "Continue"
     $vPy = Join-Path $venvDir "Scripts\python.exe"
-    & $vPy -m pip install --upgrade pip
+    & $vPy -m pip install --no-input --upgrade pip
     $autoCuda = $Cuda.IsPresent
     if (-not $autoCuda) {
         try {
@@ -125,11 +126,17 @@ if ($InstallPythonEnv) {
         } catch { }
     }
     if ($autoCuda) {
-        Write-Host "[Python] Instalando PyTorch con CUDA 12.4..." -ForegroundColor Cyan
-        & $vPy -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu124
+        Write-Host "[Python] Instalando PyTorch 2.8 + torchaudio con CUDA 12.6..." -ForegroundColor Cyan
+        & $vPy -m pip install --no-input "torch==2.8.0+cu126" "torchaudio==2.8.0+cu126" --index-url https://download.pytorch.org/whl/cu126
+        if ($LASTEXITCODE -ne 0) { throw "Error instalando PyTorch CUDA" }
+        Write-Host "[Python] Instalando dependencias de pipeline\requirements.txt..." -ForegroundColor Cyan
+        & $vPy -m pip install --no-input -r (Join-Path $RepoRoot "pipeline\requirements.txt") --extra-index-url https://download.pytorch.org/whl/cu126
+        if ($LASTEXITCODE -ne 0) { throw "Error instalando requirements.txt" }
+    } else {
+        Write-Host "[Python] Instalando dependencias de pipeline\requirements.txt (CPU)..." -ForegroundColor Cyan
+        & $vPy -m pip install --no-input -r (Join-Path $RepoRoot "pipeline\requirements.txt")
+        if ($LASTEXITCODE -ne 0) { throw "Error instalando requirements.txt" }
     }
-    Write-Host "[Python] Instalando dependencias de pipeline\requirements.txt..." -ForegroundColor Cyan
-    & $vPy -m pip install -r (Join-Path $RepoRoot "pipeline\requirements.txt")
     Write-Host "  OK -> Entorno IA listo en $venvDir" -ForegroundColor Green
 }
 

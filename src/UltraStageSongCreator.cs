@@ -2418,7 +2418,7 @@ public class ToolsSetupForm : Form
         string safePipe = resolvePipeline().Replace("'", "''");
 
         var ps = new StringBuilder();
-        ps.AppendLine("$ErrorActionPreference = 'Stop'");
+        ps.AppendLine("$ErrorActionPreference = 'Continue'");
         ps.AppendLine("$ProgressPreference = 'SilentlyContinue'");
         ps.AppendLine("$venvDir = '" + safeVenv + "'");
         ps.AppendLine("$baseDir = '" + safeBase + "'");
@@ -2440,27 +2440,31 @@ public class ToolsSetupForm : Form
         ps.AppendLine(")");
         ps.AppendLine("foreach ($c in $pyCands) { if (Test-Path $c) { $pyExe = $c; break } }");
         ps.AppendLine("if (-not $pyExe) { $cmd = Get-Command python -ErrorAction SilentlyContinue; if ($cmd) { $pyExe = $cmd.Source } }");
-        ps.AppendLine("if (-not $pyExe) { throw 'No se encontro Python instalado. Descarga Python 3.12 desde el enlace de arriba y vuelve a intentarlo.' }");
+        ps.AppendLine("if (-not $pyExe) { Write-Output 'ERROR: No se encontro Python instalado. Descarga Python 3.12 desde el enlace de arriba.'; exit 1 }");
         ps.AppendLine("Write-Output ('Usando Python: ' + $pyExe)");
         ps.AppendLine("& $pyExe --version");
         ps.AppendLine("if (-not (Test-Path (Join-Path $venvDir 'Scripts\\python.exe'))) {");
         ps.AppendLine("  Write-Output ('Creando entorno virtual en ' + $venvDir + ' ...')");
         ps.AppendLine("  & $pyExe -m venv $venvDir");
+        ps.AppendLine("  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }");
         ps.AppendLine("}");
         ps.AppendLine("$vPy = Join-Path $venvDir 'Scripts\\python.exe'");
         ps.AppendLine("Write-Output 'Actualizando pip...'");
-        ps.AppendLine("& $vPy -m pip install --upgrade pip");
+        ps.AppendLine("& $vPy -m pip install --no-input --upgrade pip");
         ps.AppendLine("$hasNvidia = $false");
         ps.AppendLine("try { $nv = & nvidia-smi --query-gpu=name --format=csv,noheader 2>$null; if ($LASTEXITCODE -eq 0 -and $nv) { $hasNvidia = $true; Write-Output ('GPU NVIDIA detectada: ' + ($nv | Select-Object -First 1)) } } catch { }");
         ps.AppendLine("if ($hasNvidia) {");
-        ps.AppendLine("  Write-Output 'Instalando PyTorch + torchaudio con CUDA 12.4...'");
-        ps.AppendLine("  & $vPy -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu124");
+        ps.AppendLine("  Write-Output 'Instalando PyTorch 2.8 + torchaudio con CUDA 12.6...'");
+        ps.AppendLine("  & $vPy -m pip install --no-input 'torch==2.8.0+cu126' 'torchaudio==2.8.0+cu126' --index-url https://download.pytorch.org/whl/cu126");
+        ps.AppendLine("  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }");
+        ps.AppendLine("  Write-Output 'Instalando Demucs, WhisperX y librosa...'");
+        ps.AppendLine("  & $vPy -m pip install --no-input 'transformers<5' demucs whisperx librosa numpy scipy soundfile --extra-index-url https://download.pytorch.org/whl/cu126");
+        ps.AppendLine("  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }");
         ps.AppendLine("} else {");
-        ps.AppendLine("  Write-Output 'Sin GPU NVIDIA detectada: instalando PyTorch CPU...'");
-        ps.AppendLine("  & $vPy -m pip install torch torchaudio");
+        ps.AppendLine("  Write-Output 'Sin GPU NVIDIA detectada: instalando PyTorch CPU + Demucs + WhisperX + librosa...'");
+        ps.AppendLine("  & $vPy -m pip install --no-input 'transformers<5' torch torchaudio demucs whisperx librosa numpy scipy soundfile");
+        ps.AppendLine("  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }");
         ps.AppendLine("}");
-        ps.AppendLine("Write-Output 'Instalando Demucs, WhisperX y librosa...'");
-        ps.AppendLine("& $vPy -m pip install demucs whisperx librosa numpy scipy soundfile");
         ps.AppendLine("Write-Output 'OK: Entorno IA instalado correctamente.'");
 
         string tempPs = Path.Combine(Path.GetTempPath(), "ussc_ai_" + Guid.NewGuid().ToString("N") + ".ps1");
