@@ -1098,12 +1098,14 @@ public class UltraStageSongCreatorForm : Form
         string pipelineScript = FindPipelineScript();
         string pythonExe = FindPythonExecutable();
 
-        if (!File.Exists(batchFile) && (pipelineScript.Length == 0 || pythonExe.Length == 0))
+        if (!File.Exists(batchFile) && (pipelineScript.Length == 0 || !HasAiPythonReady(pythonExe)))
         {
-            MessageBox.Show(
-                "No se encontró pipeline_completo.py o un entorno Python configurado.\n\n"
-                + "Ejecuta scripts\\setup-tools.ps1 o instala las dependencias de pipeline\\requirements.txt en .venv\\.",
-                "Falta entorno Python / Pipeline", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            var r = MessageBox.Show(
+                "Falta instalar el entorno Python IA (PyTorch + Demucs + WhisperX + librosa)"
+                + (pipelineScript.Length == 0 ? " y pipeline_completo.py." : ".")
+                + "\n\n¿Quieres abrir 'Herramientas y Descargas' y pulsar '⬇ Instalar IA' para configurarlo automáticamente en 1 clic?",
+                "Falta entorno IA (.venv)", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+            if (r == DialogResult.Yes) OpenToolsDialog();
             return;
         }
 
@@ -1895,14 +1897,32 @@ public class UltraStageSongCreatorForm : Form
         var dir = AppDomain.CurrentDomain.BaseDirectory;
         var parent = Path.GetFullPath(Path.Combine(dir, ".."));
         string[] candidates = {
-            Path.Combine(dir, "python", "python.exe"),
             Path.Combine(dir, ".venv", "Scripts", "python.exe"),
             Path.Combine(parent, ".venv", "Scripts", "python.exe"),
+            Path.Combine(dir, "python", "python.exe"),
             Path.Combine(Environment.CurrentDirectory, ".venv", "Scripts", "python.exe")
         };
         foreach (var p in candidates)
             if (File.Exists(p)) return p;
-        return "python";
+        return "";
+    }
+
+    public static bool HasAiPythonReady(string pythonExe)
+    {
+        if (string.IsNullOrEmpty(pythonExe) || !File.Exists(pythonExe)) return false;
+        try
+        {
+            // .venv\Scripts\python.exe -> .venv\Lib\site-packages\{torch,demucs,whisperx}
+            string pyDir = Path.GetDirectoryName(pythonExe);
+            string envRoot = Path.GetFileName(pyDir).Equals("Scripts", StringComparison.OrdinalIgnoreCase)
+                ? Path.GetDirectoryName(pyDir)
+                : pyDir;
+            string sp = Path.Combine(envRoot, "Lib", "site-packages");
+            return Directory.Exists(Path.Combine(sp, "torch"))
+                && Directory.Exists(Path.Combine(sp, "demucs"))
+                && Directory.Exists(Path.Combine(sp, "whisperx"));
+        }
+        catch { return false; }
     }
 
     [STAThread]
@@ -2298,12 +2318,12 @@ public class ToolsSetupForm : Form
 
         var btnGuide = new Button
         {
-            Text = "Guía IA", Left = 652, Top = 10, Width = 80, Height = 30,
-            FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(52, 42, 92), ForeColor = Color.White,
-            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), Cursor = Cursors.Hand
+            Text = "⬇ IA", Left = 652, Top = 10, Width = 80, Height = 30,
+            FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(108, 56, 178), ForeColor = Color.White,
+            Font = new Font("Segoe UI", 8.6f, FontStyle.Bold), Cursor = Cursors.Hand
         };
         btnGuide.FlatAppearance.BorderSize = 0;
-        btnGuide.Click += delegate { OpenUrl("https://github.com/kbroxxx/UltraStage_song_creator#c%C3%B3mo-usarlo-en-3-pasos"); };
+        btnGuide.Click += delegate { RunInstallAiEnv(); };
         card.Controls.Add(btnGuide);
     }
 
@@ -2358,10 +2378,8 @@ public class ToolsSetupForm : Form
         SetBadge(lbFfmpeg, File.Exists(resolveTool("ffmpeg.exe")), "✓ OK", "✗ Falta");
         SetBadge(lbYtdlp, File.Exists(resolveTool("yt-dlp.exe")), "✓ OK", "✗ Falta");
 
-        bool hasPy = resolvePipeline().Length > 0 && (File.Exists(resolvePython()) || resolvePython() == "python");
-        lbPython.Text = hasPy ? "✓ Listo" : "Opcional";
-        lbPython.BackColor = hasPy ? Color.FromArgb(24, 98, 66) : Color.FromArgb(62, 68, 92);
-        lbPython.ForeColor = Color.White;
+        bool hasPy = resolvePipeline().Length > 0 && UltraStageSongCreatorForm.HasAiPythonReady(resolvePython());
+        SetBadge(lbPython, hasPy, "✓ IA OK", "✗ Falta IA");
     }
 
     private void AppendLine(string msg)
@@ -2372,6 +2390,121 @@ public class ToolsSetupForm : Form
             logBox.AppendText("\r\n" + msg);
             logBox.SelectionStart = logBox.TextLength;
             logBox.ScrollToCaret();
+        });
+    }
+
+    private void RunInstallAiEnv()
+    {
+        if (busy)
+        {
+            MessageBox.Show(this, "Ya hay una descarga o instalación en curso. Espera a que termine.", "Proceso activo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var confirm = MessageBox.Show(this,
+            "Esto creará un entorno virtual .venv e instalará PyTorch (con CUDA automático si tienes GPU NVIDIA), Demucs, WhisperX y librosa.\n\n"
+            + "La descarga pesa ~3–5 GB y puede tardar varios minutos según tu conexión.\n\n¿Deseas iniciar la instalación ahora?",
+            "Instalar entorno Python IA", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        if (confirm != DialogResult.Yes) return;
+
+        busy = true;
+        btnAll.Enabled = false;
+
+        string parentDir = Path.GetFullPath(Path.Combine(baseDir, ".."));
+        bool isRepoBuild = File.Exists(Path.Combine(parentDir, "pipeline", "pipeline_completo.py"));
+        string envParent = isRepoBuild ? parentDir : baseDir;
+        string venvDir = Path.Combine(envParent, ".venv");
+        string safeVenv = venvDir.Replace("'", "''");
+        string safeBase = baseDir.Replace("'", "''");
+        string safePipe = resolvePipeline().Replace("'", "''");
+
+        var ps = new StringBuilder();
+        ps.AppendLine("$ErrorActionPreference = 'Stop'");
+        ps.AppendLine("$ProgressPreference = 'SilentlyContinue'");
+        ps.AppendLine("$venvDir = '" + safeVenv + "'");
+        ps.AppendLine("$baseDir = '" + safeBase + "'");
+        ps.AppendLine("$existingPipe = '" + safePipe + "'");
+        ps.AppendLine("if ([string]::IsNullOrWhiteSpace($existingPipe) -or -not (Test-Path $existingPipe)) {");
+        ps.AppendLine("  Write-Output 'Descargando pipeline_completo.py desde GitHub...'");
+        ps.AppendLine("  Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/kbroxxx/UltraStage_song_creator/main/pipeline/pipeline_completo.py' -OutFile (Join-Path $baseDir 'pipeline_completo.py') -UseBasicParsing");
+        ps.AppendLine("  Write-Output 'OK: pipeline_completo.py descargado.'");
+        ps.AppendLine("}");
+        ps.AppendLine("# Buscar Python 3.12 / 3.11 / 3.10 (optimo para Demucs + WhisperX)");
+        ps.AppendLine("$pyExe = $null");
+        ps.AppendLine("$pyCands = @(");
+        ps.AppendLine("  (Join-Path $env:LOCALAPPDATA 'Programs\\Python\\Python312\\python.exe'),");
+        ps.AppendLine("  (Join-Path $env:LOCALAPPDATA 'Programs\\Python\\Python311\\python.exe'),");
+        ps.AppendLine("  (Join-Path $env:LOCALAPPDATA 'Programs\\Python\\Python310\\python.exe'),");
+        ps.AppendLine("  'C:\\Program Files\\Python312\\python.exe',");
+        ps.AppendLine("  'C:\\Program Files\\Python311\\python.exe',");
+        ps.AppendLine("  'C:\\Python312\\python.exe'");
+        ps.AppendLine(")");
+        ps.AppendLine("foreach ($c in $pyCands) { if (Test-Path $c) { $pyExe = $c; break } }");
+        ps.AppendLine("if (-not $pyExe) { $cmd = Get-Command python -ErrorAction SilentlyContinue; if ($cmd) { $pyExe = $cmd.Source } }");
+        ps.AppendLine("if (-not $pyExe) { throw 'No se encontro Python instalado. Descarga Python 3.12 desde el enlace de arriba y vuelve a intentarlo.' }");
+        ps.AppendLine("Write-Output ('Usando Python: ' + $pyExe)");
+        ps.AppendLine("& $pyExe --version");
+        ps.AppendLine("if (-not (Test-Path (Join-Path $venvDir 'Scripts\\python.exe'))) {");
+        ps.AppendLine("  Write-Output ('Creando entorno virtual en ' + $venvDir + ' ...')");
+        ps.AppendLine("  & $pyExe -m venv $venvDir");
+        ps.AppendLine("}");
+        ps.AppendLine("$vPy = Join-Path $venvDir 'Scripts\\python.exe'");
+        ps.AppendLine("Write-Output 'Actualizando pip...'");
+        ps.AppendLine("& $vPy -m pip install --upgrade pip");
+        ps.AppendLine("$hasNvidia = $false");
+        ps.AppendLine("try { $nv = & nvidia-smi --query-gpu=name --format=csv,noheader 2>$null; if ($LASTEXITCODE -eq 0 -and $nv) { $hasNvidia = $true; Write-Output ('GPU NVIDIA detectada: ' + ($nv | Select-Object -First 1)) } } catch { }");
+        ps.AppendLine("if ($hasNvidia) {");
+        ps.AppendLine("  Write-Output 'Instalando PyTorch + torchaudio con CUDA 12.4...'");
+        ps.AppendLine("  & $vPy -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu124");
+        ps.AppendLine("} else {");
+        ps.AppendLine("  Write-Output 'Sin GPU NVIDIA detectada: instalando PyTorch CPU...'");
+        ps.AppendLine("  & $vPy -m pip install torch torchaudio");
+        ps.AppendLine("}");
+        ps.AppendLine("Write-Output 'Instalando Demucs, WhisperX y librosa...'");
+        ps.AppendLine("& $vPy -m pip install demucs whisperx librosa numpy scipy soundfile");
+        ps.AppendLine("Write-Output 'OK: Entorno IA instalado correctamente.'");
+
+        string tempPs = Path.Combine(Path.GetTempPath(), "ussc_ai_" + Guid.NewGuid().ToString("N") + ".ps1");
+        File.WriteAllText(tempPs, ps.ToString(), new UTF8Encoding(false));
+        AppendLine("--- Iniciando instalacion de entorno Python IA (.venv) ---");
+
+        System.Threading.ThreadPool.QueueUserWorkItem(delegate
+        {
+            try
+            {
+                using (var p = new Process())
+                {
+                    p.StartInfo.FileName = "powershell.exe";
+                    p.StartInfo.Arguments = "-NoProfile -ExecutionPolicy Bypass -File \"" + tempPs + "\"";
+                    p.StartInfo.UseShellExecute = false;
+                    p.StartInfo.CreateNoWindow = true;
+                    p.StartInfo.RedirectStandardOutput = true;
+                    p.StartInfo.RedirectStandardError = true;
+                    p.OutputDataReceived += delegate(object s, DataReceivedEventArgs e) { if (e.Data != null) AppendLine(e.Data); };
+                    p.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e) { if (e.Data != null) AppendLine(e.Data); };
+                    p.Start();
+                    p.BeginOutputReadLine();
+                    p.BeginErrorReadLine();
+                    p.WaitForExit();
+                    AppendLine(p.ExitCode == 0 ? "✓ Entorno IA listo. Ya puedes ejecutar PIPELINE COMPLETO IA." : "⚠ La instalación terminó con código " + p.ExitCode + ". Revisa el log de arriba.");
+                }
+            }
+            catch (Exception ex)
+            {
+                AppendLine("ERROR: " + ex.Message);
+            }
+            finally
+            {
+                try { if (File.Exists(tempPs)) File.Delete(tempPs); } catch { }
+                if (!IsDisposed)
+                {
+                    BeginInvoke((Action)delegate
+                    {
+                        busy = false;
+                        btnAll.Enabled = true;
+                        RefreshStatuses();
+                    });
+                }
+            }
         });
     }
 

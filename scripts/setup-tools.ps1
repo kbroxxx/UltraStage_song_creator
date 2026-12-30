@@ -97,18 +97,39 @@ if (-not (Test-Path $mpvPath)) {
 # 4) Entorno Python IA opcional (.venv)
 if ($InstallPythonEnv) {
     $venvDir = Join-Path $RepoRoot ".venv"
-    if (-not (Test-Path $venvDir)) {
-        Write-Host "`n[Python] Creando entorno virtual .venv..." -ForegroundColor Cyan
-        python -m venv $venvDir
+    $pyExe = $null
+    foreach ($c in @(
+        (Join-Path $env:LOCALAPPDATA "Programs\Python\Python312\python.exe"),
+        (Join-Path $env:LOCALAPPDATA "Programs\Python\Python311\python.exe"),
+        (Join-Path $env:LOCALAPPDATA "Programs\Python\Python310\python.exe"),
+        "C:\Program Files\Python312\python.exe",
+        "C:\Python312\python.exe"
+    )) {
+        if (Test-Path $c) { $pyExe = $c; break }
     }
-    $pip = Join-Path $venvDir "Scripts\pip.exe"
-    & $pip install --upgrade pip
-    if ($Cuda) {
-        Write-Host "[Python] Instalando PyTorch con CUDA 12.1..." -ForegroundColor Cyan
-        & $pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu121
+    if (-not $pyExe) { $pyExe = "python" }
+    if (-not (Test-Path $venvDir)) {
+        Write-Host "`n[Python] Creando entorno virtual .venv con $pyExe..." -ForegroundColor Cyan
+        & $pyExe -m venv $venvDir
+    }
+    $vPy = Join-Path $venvDir "Scripts\python.exe"
+    & $vPy -m pip install --upgrade pip
+    $autoCuda = $Cuda.IsPresent
+    if (-not $autoCuda) {
+        try {
+            $nv = & nvidia-smi --query-gpu=name --format=csv,noheader 2>$null
+            if ($LASTEXITCODE -eq 0 -and $nv) {
+                $autoCuda = $true
+                Write-Host ("[Python] GPU NVIDIA detectada: " + ($nv | Select-Object -First 1)) -ForegroundColor Green
+            }
+        } catch { }
+    }
+    if ($autoCuda) {
+        Write-Host "[Python] Instalando PyTorch con CUDA 12.4..." -ForegroundColor Cyan
+        & $vPy -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu124
     }
     Write-Host "[Python] Instalando dependencias de pipeline\requirements.txt..." -ForegroundColor Cyan
-    & $pip install -r (Join-Path $RepoRoot "pipeline\requirements.txt")
+    & $vPy -m pip install -r (Join-Path $RepoRoot "pipeline\requirements.txt")
     Write-Host "  OK -> Entorno IA listo en $venvDir" -ForegroundColor Green
 }
 

@@ -1,7 +1,7 @@
 # Dependencias Python del pipeline IA de UltraStage Song Creator
 # Se recomienda Python 3.10 - 3.12 (con PyTorch CUDA si dispones de GPU NVIDIA)
-# Para GPU NVIDIA (CUDA 12.1), instala primero PyTorch CUDA:
-#   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu121
+# Para GPU NVIDIA (CUDA 12.4), instala primero PyTorch CUDA:
+#   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu124
 
 torch>=2.1.0
 torchaudio>=2.1.0
